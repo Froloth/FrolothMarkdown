@@ -1,12 +1,8 @@
 # OozooMarkdown
 
-Five modular Swift libraries for parsing GitHub Flavored Markdown, math, code syntax, Mermaid diagrams, and local document images — without UIKit, AppKit, or WebKit.
+Five Swift libraries for parsing GitHub Flavored Markdown, math, code syntax, Mermaid diagrams, and local document images without UIKit, AppKit, or WebKit.
 
-- **Five independent products**: import only the library your target needs (`OozooMarkdown`, `OozooMarkdownImage`, `OozooLaTeX`, `OozooCodeSyntax`, `OozooMermaid`).
-- **No UI framework dependencies**: runs cleanly in headless targets, extensions, and background workers (`OozooMarkdown` wraps `swift-cmark` 0.9.0; the other four libraries have zero external package dependencies).
-- **Apple platforms**: iOS 16+ / macOS 13+, Swift 6.2.
-- **Tested**: 115 tests covering GFM blocks, UTF-8 source ranges, LaTeX parsing, syntax tokenization, Mermaid layout, and safe image path resolution.
-- **MIT licensed** (with `swift-cmark` BSD-2-Clause / MIT notices included).
+Each library is exposed as a separate SwiftPM product so targets only link what they need. `OozooMarkdown` wraps `swift-cmark` 0.9.0; the other four libraries have no external package dependencies. All five target iOS 16+ and macOS 13+ with Swift 6.2, include 115 tests, and are MIT licensed.
 
 ## Products
 
@@ -69,8 +65,8 @@ swift test
 
 ## Related
 
-- [OozooHTML](https://github.com/oozoofrog/OozooHTML) — Zero-dependency pure Swift HTML5 parser, Readability article extractor, and HTML-to-Markdown converter.
-- [OozooReader](https://github.com/oozoofrog/OozooReader) — Read-only `WKWebView` and native TextKit 2 / CoreText readers built on `OozooMarkdown`.
+- [OozooHTML](https://github.com/oozoofrog/OozooHTML): Zero-dependency pure Swift HTML5 parser, Readability article extractor, and HTML-to-Markdown converter.
+- [OozooReader](https://github.com/oozoofrog/OozooReader): Read-only `WKWebView` and native TextKit 2 / CoreText readers built on `OozooMarkdown`.
 - [Devlog: Building Ribbonpage in 12 Days](https://oozoofrog.dev/blog/ribbonpage-12-day-devlog-en/)
 
 ## License
