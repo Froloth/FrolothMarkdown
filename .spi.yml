@@ -2,8 +2,8 @@ version: 1
 builder:
   configs:
     - documentation_targets:
-        - OozooMarkdown
-        - OozooMarkdownImage
-        - OozooLaTeX
-        - OozooCodeSyntax
-        - OozooMermaid
+        - FrolothMarkdown
+        - FrolothMarkdownImage
+        - FrolothLaTeX
+        - FrolothCodeSyntax
+        - FrolothMermaid

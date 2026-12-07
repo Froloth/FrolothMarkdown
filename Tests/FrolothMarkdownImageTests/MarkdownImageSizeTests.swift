@@ -1,5 +1,5 @@
 import Foundation
-import OozooMarkdownImage
+import FrolothMarkdownImage
 import Testing
 
 struct MarkdownImageSizeTests {

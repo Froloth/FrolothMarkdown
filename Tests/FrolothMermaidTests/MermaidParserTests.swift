@@ -1,5 +1,5 @@
 import Foundation
-import OozooMermaid
+import FrolothMermaid
 import Testing
 
 struct MermaidParserTests {
@@ -109,7 +109,7 @@ struct MermaidParserTests {
 @Test func ac1_17_mermaid() throws {
     let package = URL(filePath: #filePath).deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent()
-    let sources = package.appending(path: "Sources/OozooMermaid")
+    let sources = package.appending(path: "Sources/FrolothMermaid")
     let files = try #require(FileManager.default.enumerator(
         at: sources, includingPropertiesForKeys: [.isRegularFileKey]
     ))

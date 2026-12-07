@@ -1,22 +1,22 @@
-# OozooMarkdown AI Reference
+# FrolothMarkdown AI Reference
 
-Verified API reference for AI agents integrating `OozooMarkdown` (Swift 6.2+, iOS 16+, macOS 13+). None of the five modules depend on UIKit, AppKit, or WebKit.
+Verified API reference for AI agents integrating `FrolothMarkdown` (Swift 6.2+, iOS 16+, macOS 13+). None of the five modules depend on UIKit, AppKit, or WebKit.
 
 ## Product-to-Module Map
 
-Link only the SwiftPM products your target uses. Each product exports its own module; importing `OozooMarkdown` does **not** re-export the other four libraries.
+Link only the SwiftPM products your target uses. Each product exports its own module; importing `FrolothMarkdown` does **not** re-export the other four libraries.
 
 | SwiftPM Product | `import` Module | Primary Entry-Point Types | External Dependencies |
 | --- | --- | --- | --- |
-| `OozooMarkdown` | `OozooMarkdown` | `ReadingBlocks`, `ReadingMarkdown`, `ReadingHeading`, `ReadingTable`, `ReadingTableGrid`, `ReadingTableCellRange`, `ReadingSelectionEdge`, `ReadingTranslationUnit`, `ReadingTranslatedUnit`, `ReadingScroll`, `ReadingLineBreak`, `ProtectedMath` | `swift-cmark` 0.9.0 (`cmark-gfm`, `cmark-gfm-extensions`) |
-| `OozooMarkdownImage` | `OozooMarkdownImage` | `MarkdownImageFolder`, `MarkdownImageDecoder` | None (uses Apple `CoreGraphics`, `ImageIO`, `UniformTypeIdentifiers`) |
-| `OozooLaTeX` | `OozooLaTeX` | `MathParser`, `MathNode`, `MathParseResult`, `MathParseFailure` | None |
-| `OozooCodeSyntax` | `OozooCodeSyntax` | `CodeSyntaxHighlighter`, `CodeSyntaxGrammar` | None |
-| `OozooMermaid` | `OozooMermaid` | `MermaidParser`, `MermaidDiagram`, `MermaidLayouter`, `MermaidLayout`, `MermaidLayoutMetrics` | None |
+| `FrolothMarkdown` | `FrolothMarkdown` | `ReadingBlocks`, `ReadingMarkdown`, `ReadingHeading`, `ReadingTable`, `ReadingTableGrid`, `ReadingTableCellRange`, `ReadingSelectionEdge`, `ReadingTranslationUnit`, `ReadingTranslatedUnit`, `ReadingScroll`, `ReadingLineBreak`, `ProtectedMath` | `swift-cmark` 0.9.0 (`cmark-gfm`, `cmark-gfm-extensions`) |
+| `FrolothMarkdownImage` | `FrolothMarkdownImage` | `MarkdownImageFolder`, `MarkdownImageDecoder` | None (uses Apple `CoreGraphics`, `ImageIO`, `UniformTypeIdentifiers`) |
+| `FrolothLaTeX` | `FrolothLaTeX` | `MathParser`, `MathNode`, `MathParseResult`, `MathParseFailure` | None |
+| `FrolothCodeSyntax` | `FrolothCodeSyntax` | `CodeSyntaxHighlighter`, `CodeSyntaxGrammar` | None |
+| `FrolothMermaid` | `FrolothMermaid` | `MermaidParser`, `MermaidDiagram`, `MermaidLayouter`, `MermaidLayout`, `MermaidLayoutMetrics` | None |
 
 ## Verified API Summaries & Minimal Snippets
 
-### 1. `OozooMarkdown`
+### 1. `FrolothMarkdown`
 
 Key entry points:
 - `ReadingBlocks(markdown:baseURL:confirmedCaptions:image:)` — parses GFM (`table`, `strikethrough`, `autolink`, `tasklist`, footnotes, raw HTML allow-list, and `$...$` / `$$...$$` math protection) into `[ReadingBlock]` and `[ReadingFootnote]` with UTF-8 byte `Range<Int>` values.
@@ -37,7 +37,7 @@ Key entry points:
 
 ```swift
 import Foundation
-import OozooMarkdown
+import FrolothMarkdown
 
 let markdown = "# Hello\n\nRead **bold** text with $E = mc^2$."
 let model = ReadingBlocks(markdown: markdown, baseURL: nil) { _ in nil }
@@ -48,7 +48,7 @@ let htmlBody = rendered.outcome == .rendered ? rendered.text : ""
 let plain = ReadingMarkdown.plainText(markdown)
 ```
 
-### 2. `OozooMarkdownImage`
+### 2. `FrolothMarkdownImage`
 
 Key entry points:
 - `MarkdownImageFolder(name: String)`:
@@ -64,7 +64,7 @@ Key entry points:
 ```swift
 import CoreGraphics
 import Foundation
-import OozooMarkdownImage
+import FrolothMarkdownImage
 
 func loadImage(named relativePath: String, in documentFolder: URL) -> MarkdownImageDecoder.Image? {
     let folder = MarkdownImageFolder(name: "images")
@@ -74,7 +74,7 @@ func loadImage(named relativePath: String, in documentFolder: URL) -> MarkdownIm
 }
 ```
 
-### 3. `OozooLaTeX`
+### 3. `FrolothLaTeX`
 
 Key entry points:
 - `MathParser.parse(_ source: String) -> MathParseResult`
@@ -83,7 +83,7 @@ Key entry points:
   - `MathParseFailure`: `.unsupportedCommand(String)`, `.malformed`, `.empty`, `.tooLong`, `.tooDeep`.
 
 ```swift
-import OozooLaTeX
+import FrolothLaTeX
 
 switch MathParser.parse(#"\frac{a + b}{c}"#) {
 case .parsed(let node):
@@ -94,7 +94,7 @@ case .fallback(let source, let reason):
 }
 ```
 
-### 4. `OozooCodeSyntax`
+### 4. `FrolothCodeSyntax`
 
 Key entry points:
 - `CodeSyntaxHighlighter.tokens(in code: String, language marker: String?) -> [CodeSyntaxHighlighter.Token]`
@@ -109,7 +109,7 @@ Key entry points:
 
 ```swift
 import Foundation
-import OozooCodeSyntax
+import FrolothCodeSyntax
 
 let pythonTokens = CodeSyntaxHighlighter.tokens(in: "def hi(): return 42", language: "python")
 
@@ -124,7 +124,7 @@ let swiftGrammar = CodeSyntaxGrammar(
 let swiftTokens = CodeSyntaxHighlighter.tokens(in: "let x = 42 // answer", grammar: swiftGrammar)
 ```
 
-### 5. `OozooMermaid`
+### 5. `FrolothMermaid`
 
 Key entry points:
 - `MermaidParser.parse(_ source: String) -> MermaidParseResult`
@@ -137,7 +137,7 @@ Key entry points:
   - Limits: flowcharts up to 256 nodes+subgraphs, 512 edges, 512 ranks/scope, 8,192 virtual vertices; sequences up to 64 participants and 1,024 events+extra branches; metrics in `0...4_096`; canvas up to 1,000,000 units per axis.
 
 ```swift
-import OozooMermaid
+import FrolothMermaid
 
 let source = "flowchart LR\n  A[Parse] --> B[Render]"
 if case .parsed(let diagram) = MermaidParser.parse(source) {
@@ -154,19 +154,19 @@ if case .parsed(let diagram) = MermaidParser.parse(source) {
 
 - All five targets compile under Swift 6.2 strict concurrency.
 - Model types across all five targets conform to `Sendable` (and mostly `Equatable`):
-  - `OozooMarkdown`: `ReadingBlocks`, `ReadingBlock`, `ReadingList`, `ReadingListItem`, `ReadingCode`, `ReadingInline`, `ReadingImage`, `ReadingFootnote`, `ReadingFootnoteReference`, `ReadingHeading`, `ReadingTable`, `ReadingTableRow`, `ReadingTableCell`, `ReadingTableCellRange`, `ReadingSelectionEdge`, `ReadingScroll`, `ReadingTranslationUnit`, `ReadingTranslatedUnit`, `ProtectedMath`, `ReadingMarkdown.HTML`, `ReadingMarkdown.HTMLOutcome`, `ReadingMarkdown.ImageReplacement`, `ReadingMarkdown.RewriteFailure`.
+  - `FrolothMarkdown`: `ReadingBlocks`, `ReadingBlock`, `ReadingList`, `ReadingListItem`, `ReadingCode`, `ReadingInline`, `ReadingImage`, `ReadingFootnote`, `ReadingFootnoteReference`, `ReadingHeading`, `ReadingTable`, `ReadingTableRow`, `ReadingTableCell`, `ReadingTableCellRange`, `ReadingSelectionEdge`, `ReadingScroll`, `ReadingTranslationUnit`, `ReadingTranslatedUnit`, `ProtectedMath`, `ReadingMarkdown.HTML`, `ReadingMarkdown.HTMLOutcome`, `ReadingMarkdown.ImageReplacement`, `ReadingMarkdown.RewriteFailure`.
     - Note: `ReadingTableGrid.Requirement` does not declare `Sendable` explicitly.
-  - `OozooMarkdownImage`: `MarkdownImageFolder`, `MarkdownImageDecoder.Frame`, `MarkdownImageDecoder.Image`.
+  - `FrolothMarkdownImage`: `MarkdownImageFolder`, `MarkdownImageDecoder.Frame`, `MarkdownImageDecoder.Image`.
     - `MarkdownImageDecoder` methods perform synchronous file I/O and ImageIO decoding; always call them off the main thread. `decode`, `encodedImage`, and `svgData` check `Task.isCancelled` and return `nil` when cancelled.
-  - `OozooLaTeX`: `MathNode`, `MathParseResult`, `MathParseFailure` are `Sendable` and `Equatable`.
-  - `OozooCodeSyntax`: `CodeSyntaxGrammar` (and nested rule types), `CodeSyntaxHighlighter.Kind`, `CodeSyntaxHighlighter.Token` are `Sendable`.
-  - `OozooMermaid`: `MermaidDiagram`, `MermaidParseResult`, `MermaidParseFailure`, `Flowchart`, `SequenceDiagram`, `MermaidLayout`, `MermaidLayoutFailure`, `MermaidLayoutMetrics`, `MermaidTextRole`, `FlowchartLayout`, `SequenceLayout`, and all `Mermaid*` geometry types are `Sendable` and `Equatable`.
+  - `FrolothLaTeX`: `MathNode`, `MathParseResult`, `MathParseFailure` are `Sendable` and `Equatable`.
+  - `FrolothCodeSyntax`: `CodeSyntaxGrammar` (and nested rule types), `CodeSyntaxHighlighter.Kind`, `CodeSyntaxHighlighter.Token` are `Sendable`.
+  - `FrolothMermaid`: `MermaidDiagram`, `MermaidParseResult`, `MermaidParseFailure`, `Flowchart`, `SequenceDiagram`, `MermaidLayout`, `MermaidLayoutFailure`, `MermaidLayoutMetrics`, `MermaidTextRole`, `FlowchartLayout`, `SequenceLayout`, and all `Mermaid*` geometry types are `Sendable` and `Equatable`.
     - `MermaidLayouter.layout(_:metrics:measure:)` takes `@escaping (String, MermaidTextRole) -> MermaidSize` and runs synchronously on the caller's thread.
 
 ## Common Mistakes & Fixes
 
-1. **Importing only `OozooMarkdown` for math, syntax, Mermaid, or images**
-   - Fix: Add the required product in `Package.swift` and `import OozooLaTeX`, `import OozooCodeSyntax`, `import OozooMermaid`, or `import OozooMarkdownImage` explicitly.
+1. **Importing only `FrolothMarkdown` for math, syntax, Mermaid, or images**
+   - Fix: Add the required product in `Package.swift` and `import FrolothLaTeX`, `import FrolothCodeSyntax`, `import FrolothMermaid`, or `import FrolothMarkdownImage` explicitly.
 2. **Mixing UTF-8 byte ranges with UTF-16 `NSRange`**
    - `ReadingBlock.range`, `ReadingInline.range`, `ReadingHeading.range`, and `ReadingBlocks.markdown(in:)` use **UTF-8 byte offsets** into `ReadingBlocks.markdown`.
    - `CodeSyntaxHighlighter.Token.range` is a **UTF-16 `NSRange`**, and `ReadingSelectionEdge.offset` is a **UTF-16 offset** inside `edge.text`.

@@ -1,5 +1,5 @@
 import Foundation
-import OozooLaTeX
+import FrolothLaTeX
 import Testing
 
 struct MathParserTests {

@@ -1,5 +1,5 @@
 import Foundation
-import OozooCodeSyntax
+import FrolothCodeSyntax
 import Testing
 
 @Test func ac1_15Python() throws {

@@ -1,4 +1,4 @@
-import OozooMermaid
+import FrolothMermaid
 import Testing
 
 // Examples adapted from https://mermaid.js.org/syntax/sequenceDiagram.html.

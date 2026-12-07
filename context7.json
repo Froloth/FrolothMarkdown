@@ -1,8 +1,6 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
-  "url": "https://context7.com/oozoofrog/oozoomarkdown",
-  "public_key": "pk_BAsNWGfvnx5marATUDX4J",
-  "projectTitle": "OozooMarkdown",
+  "projectTitle": "FrolothMarkdown",
   "description": "Five Swift 6.2 libraries (iOS 16+, macOS 13+) for parsing GitHub Flavored Markdown, TeX math, code syntax, Mermaid diagrams, and local document images without UIKit, AppKit, or WebKit.",
   "folders": [],
   "excludeFolders": [
@@ -18,10 +16,10 @@
     "Package.resolved"
   ],
   "rules": [
-    "OozooMarkdown ships 5 separate SwiftPM library products; link only what you need and import each module by its exact product name (OozooMarkdown, OozooMarkdownImage, OozooLaTeX, OozooCodeSyntax, OozooMermaid).",
-    "Import OozooMarkdown for ReadingBlocks, ReadingMarkdown (html, plainText, plainTexts, rewritingImages), ReadingHeading, ReadingTable, and translation APIs; it is the only product depending on swift-cmark 0.9.0.",
-    "Import OozooMarkdownImage for MarkdownImageFolder and MarkdownImageDecoder, OozooLaTeX for MathParser and MathNode, OozooCodeSyntax for CodeSyntaxHighlighter and CodeSyntaxGrammar, and OozooMermaid for MermaidParser and MermaidLayouter.",
-    "Requires Swift 6.2+, iOS 16+, and macOS 13+. All 5 modules avoid UIKit, AppKit, and WebKit; OozooMarkdownImage, OozooLaTeX, OozooCodeSyntax, and OozooMermaid have no external package dependencies.",
+    "FrolothMarkdown ships 5 separate SwiftPM library products; link only what you need and import each module by its exact product name (FrolothMarkdown, FrolothMarkdownImage, FrolothLaTeX, FrolothCodeSyntax, FrolothMermaid).",
+    "Import FrolothMarkdown for ReadingBlocks, ReadingMarkdown (html, plainText, plainTexts, rewritingImages), ReadingHeading, ReadingTable, and translation APIs; it is the only product depending on swift-cmark 0.9.0.",
+    "Import FrolothMarkdownImage for MarkdownImageFolder and MarkdownImageDecoder, FrolothLaTeX for MathParser and MathNode, FrolothCodeSyntax for CodeSyntaxHighlighter and CodeSyntaxGrammar, and FrolothMermaid for MermaidParser and MermaidLayouter.",
+    "Requires Swift 6.2+, iOS 16+, and macOS 13+. All 5 modules avoid UIKit, AppKit, and WebKit; FrolothMarkdownImage, FrolothLaTeX, FrolothCodeSyntax, and FrolothMermaid have no external package dependencies.",
     "Call MarkdownImageDecoder methods off the main thread; ReadingBlocks.markdown(in:) uses UTF-8 byte ranges, while CodeSyntaxHighlighter.Token.range uses UTF-16 NSRange.",
     "ReadingBlocks(markdown:image:) and ReadingMarkdown.html(_:baseURL:omittingImages:image:) require an image closure; pass { _ in nil } or { _ in .html(\"\") } when images are unused."
   ]

@@ -2,34 +2,34 @@
 import PackageDescription
 
 let package = Package(
-    name: "OozooMarkdown",
+    name: "FrolothMarkdown",
     platforms: [.iOS(.v16), .macOS(.v13)],
     products: [
-        .library(name: "OozooMarkdown", targets: ["OozooMarkdown"]),
-        .library(name: "OozooMarkdownImage", targets: ["OozooMarkdownImage"]),
-        .library(name: "OozooLaTeX", targets: ["OozooLaTeX"]),
-        .library(name: "OozooCodeSyntax", targets: ["OozooCodeSyntax"]),
-        .library(name: "OozooMermaid", targets: ["OozooMermaid"])
+        .library(name: "FrolothMarkdown", targets: ["FrolothMarkdown"]),
+        .library(name: "FrolothMarkdownImage", targets: ["FrolothMarkdownImage"]),
+        .library(name: "FrolothLaTeX", targets: ["FrolothLaTeX"]),
+        .library(name: "FrolothCodeSyntax", targets: ["FrolothCodeSyntax"]),
+        .library(name: "FrolothMermaid", targets: ["FrolothMermaid"])
     ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-cmark", exact: "0.9.0")
     ],
     targets: [
         .target(
-            name: "OozooMarkdown",
+            name: "FrolothMarkdown",
             dependencies: [
                 .product(name: "cmark-gfm", package: "swift-cmark"),
                 .product(name: "cmark-gfm-extensions", package: "swift-cmark")
             ]
         ),
-        .target(name: "OozooMarkdownImage"),
-        .target(name: "OozooLaTeX"),
-        .target(name: "OozooCodeSyntax"),
-        .target(name: "OozooMermaid"),
-        .testTarget(name: "OozooMarkdownTests", dependencies: ["OozooMarkdown"]),
-        .testTarget(name: "OozooMarkdownImageTests", dependencies: ["OozooMarkdownImage"]),
-        .testTarget(name: "OozooLaTeXTests", dependencies: ["OozooLaTeX"]),
-        .testTarget(name: "OozooCodeSyntaxTests", dependencies: ["OozooCodeSyntax"]),
-        .testTarget(name: "OozooMermaidTests", dependencies: ["OozooMermaid"])
+        .target(name: "FrolothMarkdownImage"),
+        .target(name: "FrolothLaTeX"),
+        .target(name: "FrolothCodeSyntax"),
+        .target(name: "FrolothMermaid"),
+        .testTarget(name: "FrolothMarkdownTests", dependencies: ["FrolothMarkdown"]),
+        .testTarget(name: "FrolothMarkdownImageTests", dependencies: ["FrolothMarkdownImage"]),
+        .testTarget(name: "FrolothLaTeXTests", dependencies: ["FrolothLaTeX"]),
+        .testTarget(name: "FrolothCodeSyntaxTests", dependencies: ["FrolothCodeSyntax"]),
+        .testTarget(name: "FrolothMermaidTests", dependencies: ["FrolothMermaid"])
     ]
 )

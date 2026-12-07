@@ -1,5 +1,5 @@
 import Foundation
-import OozooMarkdown
+import FrolothMarkdown
 import Testing
 
 /// The engine entry points take values and functions only. These tests pass functions that read no file.
@@ -143,7 +143,7 @@ struct ReadingMarkdownTests {
     /// The caller passes the image folder, the image address, and the placeholder as functions.
     @Test func engineHoldsNoHostConventions() throws {
         let folder = URL(filePath: #filePath).deletingLastPathComponent()
-            .appending(path: "../../Sources/OozooMarkdown").standardized
+            .appending(path: "../../Sources/FrolothMarkdown").standardized
         let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "swift" }
         let expectedFiles: Set = [

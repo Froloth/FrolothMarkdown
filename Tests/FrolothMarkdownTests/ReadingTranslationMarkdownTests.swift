@@ -1,5 +1,5 @@
 import Foundation
-import OozooMarkdown
+import FrolothMarkdown
 import Testing
 
 struct ReadingTranslationMarkdownTests {

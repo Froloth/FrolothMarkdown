@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
-import OozooMarkdownImage
+import FrolothMarkdownImage
 import Testing
 import UniformTypeIdentifiers
 

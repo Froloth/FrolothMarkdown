@@ -1,4 +1,4 @@
-import OozooMermaid
+import FrolothMermaid
 import Testing
 
 @Test func ac1_20_layoutSizeLimits() throws {

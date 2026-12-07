@@ -3,7 +3,7 @@ import Foundation
 /// Marks a run of `ReadingTranslationUnit.text` with the index of its piece in `ReadingTranslationUnit.pieces`.
 public enum ReadingTranslationPieceAttribute: AttributedStringKey {
     public typealias Value = Int
-    public static let name = "OozooMarkdown.translationPiece"
+    public static let name = "FrolothMarkdown.translationPiece"
 }
 
 /// One run of inline content that a translator receives as a whole, such as a paragraph or a table cell.

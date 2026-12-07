@@ -1,4 +1,4 @@
-import OozooMermaid
+import FrolothMermaid
 import Testing
 
 struct FlowchartLayoutTests {
