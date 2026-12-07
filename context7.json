@@ -1,5 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
+  "url": "https://context7.com/froloth/frolothmarkdown",
+  "public_key": "pk_BAsNWGfvnx5marATUDX4J",
   "projectTitle": "FrolothMarkdown",
   "description": "Five Swift 6.2 libraries (iOS 16+, macOS 13+) for parsing GitHub Flavored Markdown, TeX math, code syntax, Mermaid diagrams, and local document images without UIKit, AppKit, or WebKit.",
   "folders": [],
