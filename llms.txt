@@ -1,0 +1,27 @@
+# OozooMarkdown
+
+> Five Swift 6.2 libraries (iOS 16+, macOS 13+) for parsing GitHub Flavored Markdown, TeX math, code syntax, Mermaid diagrams, and local document images without UIKit, AppKit, or WebKit.
+
+Each library is exposed as its own SwiftPM product (`OozooMarkdown`, `OozooMarkdownImage`, `OozooLaTeX`, `OozooCodeSyntax`, `OozooMermaid`). Only `OozooMarkdown` depends on `swift-cmark` 0.9.0; the other four libraries have zero external package dependencies.
+
+## Documentation
+
+- [AI API Reference](docs/ai-reference.md): Verified product-to-module table, public entry points, Sendable/concurrency notes, common pitfalls, and minimal Swift examples for all 5 libraries.
+- [README](README.md): Package overview, SwiftPM installation snippet, quick start, and related projects.
+- [Agent Skill](skills/oozoomarkdown/SKILL.md): Concise integration workflow and module-selection guide for AI coding agents.
+
+## Source Entry Points
+
+- [OozooMarkdown — ReadingBlocks](Sources/OozooMarkdown/ReadingBlocks.swift): GFM document model with UTF-8 byte ranges, headings, tables, footnotes, and math protection.
+- [OozooMarkdown — ReadingMarkdown](Sources/OozooMarkdown/ReadingMarkdown.swift): Sanitized body HTML, plain text extraction, math protection, and image destination rewriting.
+- [OozooMarkdownImage — MarkdownImageFolder & MarkdownImageDecoder](Sources/OozooMarkdownImage/MarkdownImageFolder.swift): Safe document-subfolder image path checks and bounded raster/SVG decoding.
+- [OozooLaTeX — MathParser](Sources/OozooLaTeX/MathParser.swift): TeX math parser returning `MathParseResult` and platform-independent `MathNode` trees.
+- [OozooCodeSyntax — CodeSyntaxHighlighter](Sources/OozooCodeSyntax/CodeSyntaxHighlighter.swift): UTF-16 `NSRange` tokenizer with Python, Bash, SQL, JSON, and custom `CodeSyntaxGrammar` support.
+- [OozooMermaid — MermaidParser](Sources/OozooMermaid/MermaidParser.swift): Mermaid flowchart and sequence diagram parser.
+- [OozooMermaid — MermaidLayouter](Sources/OozooMermaid/MermaidLayout.swift): Platform-independent top-left y-down geometry layouter for parsed Mermaid diagrams.
+
+## Optional
+
+- [Contributor Agent Guide](AGENTS.md): Local build/test commands, 5-target layout, and `swift-cmark` license boundaries.
+- [Package Manifest](Package.swift): Swift 6.2 tools version, platform minimums, product definitions, and exact `swift-cmark` 0.9.0 pin.
+- [Third-Party Licenses](THIRD_PARTY_LICENSES/swift-cmark-COPYING.txt): BSD-2-Clause and MIT license notices for `swift-cmark`.
