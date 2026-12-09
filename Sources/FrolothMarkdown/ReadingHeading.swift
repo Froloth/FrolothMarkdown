@@ -1,4 +1,3 @@
-import cmark_gfm
 import Foundation
 
 public struct ReadingHeading: Identifiable, Equatable, Sendable {
@@ -40,26 +39,29 @@ public extension ReadingBlocks {
 }
 
 extension ReadingNodeConverter {
-    /// Mark parser-owned headings before link and image replacement changes their display text.
-    func anchorHeadings(in root: ReadingNode) -> [ReadingHeading] {
+    /// Collect parser-owned headings and map each block ID to its anchor before link/image rewrites.
+    func anchorHeadings(in document: GFMDocument) -> (headings: [ReadingHeading], anchors: [Int: String]) {
         var headings: [ReadingHeading] = []
-        func visit(_ parent: ReadingNode, containers: [ReadingNode]) {
-            for node in children(of: parent) {
-                switch cmark_node_get_type(node) {
-                case CMARK_NODE_HEADING:
-                    guard let block = block(node, containers: containers),
-                          let heading = ReadingHeading(block), !heading.title.isEmpty,
-                          let anchor = cmark_node_new(CMARK_NODE_CUSTOM_INLINE) else { continue }
-                    cmark_node_set_on_enter(anchor, "<span data-reader-anchor=\"\(heading.anchor)\"></span>")
-                    cmark_node_prepend_child(node, anchor)
+        var anchors: [Int: String] = [:]
+        func visit(_ gfmBlocks: [GFMBlock]) {
+            for gfmBlock in gfmBlocks {
+                switch gfmBlock.kind {
+                case .heading:
+                    guard let converted = block(gfmBlock),
+                          let heading = ReadingHeading(converted),
+                          !heading.title.isEmpty else { continue }
+                    anchors[gfmBlock.id] = heading.anchor
                     headings.append(heading)
-                case CMARK_NODE_LIST, CMARK_NODE_ITEM, CMARK_NODE_BLOCK_QUOTE:
-                    visit(node, containers: containers + [node])
-                default: break
+                case let .list(list):
+                    list.items.forEach { visit($0.blocks) }
+                case let .blockQuote(children):
+                    visit(children)
+                default:
+                    break
                 }
             }
         }
-        visit(root, containers: [root])
-        return headings
+        visit(document.blocks)
+        return (headings, anchors)
     }
 }

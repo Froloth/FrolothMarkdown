@@ -8,7 +8,7 @@ Link only the SwiftPM products your target uses. Each product exports its own mo
 
 | SwiftPM Product | `import` Module | Primary Entry-Point Types | External Dependencies |
 | --- | --- | --- | --- |
-| `FrolothMarkdown` | `FrolothMarkdown` | `ReadingBlocks`, `ReadingMarkdown`, `ReadingHeading`, `ReadingTable`, `ReadingTableGrid`, `ReadingTableCellRange`, `ReadingSelectionEdge`, `ReadingTranslationUnit`, `ReadingTranslatedUnit`, `ReadingScroll`, `ReadingLineBreak`, `ProtectedMath` | `swift-cmark` 0.9.0 (`cmark-gfm`, `cmark-gfm-extensions`) |
+| `FrolothMarkdown` | `FrolothMarkdown` | `ReadingBlocks`, `ReadingMarkdown`, `ReadingHeading`, `ReadingTable`, `ReadingTableGrid`, `ReadingTableCellRange`, `ReadingSelectionEdge`, `ReadingTranslationUnit`, `ReadingTranslatedUnit`, `ReadingScroll`, `ReadingLineBreak`, `ProtectedMath` | None |
 | `FrolothMarkdownImage` | `FrolothMarkdownImage` | `MarkdownImageFolder`, `MarkdownImageDecoder` | None (uses Apple `CoreGraphics`, `ImageIO`, `UniformTypeIdentifiers`) |
 | `FrolothLaTeX` | `FrolothLaTeX` | `MathParser`, `MathNode`, `MathParseResult`, `MathParseFailure` | None |
 | `FrolothCodeSyntax` | `FrolothCodeSyntax` | `CodeSyntaxHighlighter`, `CodeSyntaxGrammar` | None |

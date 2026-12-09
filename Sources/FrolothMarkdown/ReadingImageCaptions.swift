@@ -1,81 +1,109 @@
-import cmark_gfm
 import Foundation
 
-/// Associates saved caption text with top-level image paragraphs in the shared cmark tree.
+/// Associates saved caption text with top-level image paragraphs in the parsed document.
 struct ReadingImageCaptions {
     struct Caption {
-        let first: ReadingNode
-        let image: ReadingNode
-        let lineBreak: ReadingNode?
+        let firstInlineIndex: Int
+        let firstInlineRange: Range<Int>
+        let imageID: Int
+        let skipBreakIndex: Int?
         let repeatsImageDescription: Bool
     }
 
-    private(set) var paragraphs: [ReadingNode: Caption] = [:]
+    private(set) var paragraphs: [Int: Caption] = [:]
 
-    init(root: ReadingNode, confirmed: Set<String>) {
-        var child = cmark_node_first_child(root)
-        while let paragraph = child {
-            child = cmark_node_next(paragraph)
-            guard cmark_node_get_type(paragraph) == CMARK_NODE_PARAGRAPH else { continue }
-            var end = cmark_node_first_child(paragraph)
-            var lastImage: ReadingNode?
-            while let node = end, let image = Self.image(at: node) {
+    init(document: GFMDocument, confirmed: Set<String>) {
+        var index = 0
+        while index < document.blocks.count {
+            let paragraph = document.blocks[index]
+            index += 1
+            guard case let .paragraph(inlines) = paragraph.kind else { continue }
+            var endIndex = 0
+            var lastImage: GFMInline?
+            while endIndex < inlines.count, let image = Self.image(at: inlines[endIndex]) {
                 lastImage = image
-                end = cmark_node_next(node)
+                endIndex += 1
             }
             guard let image = lastImage else { continue }
-            if let end {
-                paragraphs[paragraph] = Self.caption(end, after: image, confirmed: confirmed)
-            } else if let next = child, cmark_node_get_type(next) == CMARK_NODE_PARAGRAPH,
-                      let first = cmark_node_first_child(next), Self.image(at: first) == nil {
-                paragraphs[next] = Self.caption(first, after: image, confirmed: confirmed)
+            if endIndex < inlines.count {
+                paragraphs[paragraph.id] = Self.caption(in: inlines, from: endIndex, after: image, confirmed: confirmed)
+            } else if index < document.blocks.count,
+                      case let .paragraph(nextInlines) = document.blocks[index].kind,
+                      let first = nextInlines.first, Self.image(at: first) == nil {
+                let nextParagraph = document.blocks[index]
+                paragraphs[nextParagraph.id] = Self.caption(
+                    in: nextInlines, from: 0, after: image, confirmed: confirmed
+                )
             }
         }
     }
 
-    /// Add reader-only markup without replacing any Markdown inline or its link.
-    func decorateHTML() -> [ReadingNode: ReadingNode] {
-        var repeatedCaptions: [ReadingNode: ReadingNode] = [:]
-        for (paragraph, caption) in paragraphs {
-            guard let opening = cmark_node_new(CMARK_NODE_CUSTOM_INLINE) else { continue }
-            guard let closing = cmark_node_new(CMARK_NODE_CUSTOM_INLINE) else {
-                cmark_node_free(opening)
-                continue
+    /// Produces HTML renderer hooks for caption spans without altering AST structure.
+    func htmlHooks() -> (captionParagraphs: [Int: GFMHTMLRenderer.CaptionWrap], repeatedCaptionImageIDs: Set<Int>) {
+        var captionParagraphs: [Int: GFMHTMLRenderer.CaptionWrap] = [:]
+        var repeatedImageIDs: Set<Int> = []
+        for (blockID, caption) in paragraphs {
+            captionParagraphs[blockID] = GFMHTMLRenderer.CaptionWrap(
+                firstInlineIndex: caption.firstInlineIndex,
+                skipBreakIndex: caption.skipBreakIndex,
+                imageID: caption.imageID
+            )
+            if caption.repeatsImageDescription {
+                repeatedImageIDs.insert(caption.imageID)
             }
-            cmark_node_set_on_enter(opening, "<span class=\"image-caption\">")
-            cmark_node_set_on_enter(closing, "</span>")
-            cmark_node_insert_before(caption.first, opening)
-            cmark_node_append_child(paragraph, closing)
-            if let lineBreak = caption.lineBreak { cmark_node_free(lineBreak) }
-            if caption.repeatsImageDescription { repeatedCaptions[caption.image] = opening }
         }
-        return repeatedCaptions
+        return (captionParagraphs, repeatedImageIDs)
     }
 
-    private static func image(at node: ReadingNode) -> ReadingNode? {
-        if cmark_node_get_type(node) == CMARK_NODE_IMAGE { return node }
-        guard cmark_node_get_type(node) == CMARK_NODE_LINK, let label = cmark_node_first_child(node),
-              cmark_node_get_type(label) == CMARK_NODE_IMAGE, cmark_node_next(label) == nil else { return nil }
-        return label
+    private static func image(at inline: GFMInline) -> GFMInline? {
+        if case .image = inline.kind { return inline }
+        guard case let .link(_, _, children) = inline.kind,
+              children.count == 1,
+              case .image = children[0].kind else { return nil }
+        return children[0]
     }
 
     private static func caption(
-        _ candidate: ReadingNode, after image: ReadingNode, confirmed: Set<String>
+        in inlines: [GFMInline], from candidateIndex: Int, after image: GFMInline, confirmed: Set<String>
     ) -> Caption? {
-        // cmark can leave an empty text node before a hard break written with two trailing spaces.
-        let emptyText = cmark_node_get_type(candidate) == CMARK_NODE_TEXT
-            && cmark_node_get_literal(candidate)?.pointee == 0
-        guard let start = emptyText ? cmark_node_next(candidate) : candidate else { return nil }
-        let isHardBreak = cmark_node_get_type(start) == CMARK_NODE_LINEBREAK
-        let isBreak = isHardBreak || cmark_node_get_type(start) == CMARK_NODE_SOFTBREAK
-        guard let first = isBreak ? cmark_node_next(start) : start else { return nil }
-        let isEmphasizedCaption = isHardBreak && cmark_node_get_type(first) == CMARK_NODE_EMPH
-            && cmark_node_next(first) == nil
+        var startIndex = candidateIndex
+        if startIndex < inlines.count, case let .text(text) = inlines[startIndex].kind, text.isEmpty {
+            startIndex += 1
+        }
+        guard startIndex < inlines.count else { return nil }
+        let isHardBreak: Bool
+        let isBreak: Bool
+        switch inlines[startIndex].kind {
+        case .lineBreak:
+            isHardBreak = true
+            isBreak = true
+        case .softBreak:
+            isHardBreak = false
+            isBreak = true
+        default:
+            isHardBreak = false
+            isBreak = false
+        }
+        let firstIndex = isBreak ? (startIndex + 1) : startIndex
+        guard firstIndex < inlines.count else { return nil }
+        let isEmphasizedCaption: Bool
+        if isHardBreak, firstIndex == inlines.count - 1, case .emphasis = inlines[firstIndex].kind {
+            isEmphasizedCaption = true
+        } else {
+            isEmphasizedCaption = false
+        }
         guard isEmphasizedCaption || !confirmed.isEmpty,
-              let content = ReadingMarkdown.captionText(from: first), !content.text.isEmpty,
+              let content = ReadingMarkdown.captionText(from: inlines[firstIndex...]),
+              !content.text.isEmpty,
               isEmphasizedCaption || confirmed.contains(content.text) else { return nil }
-        let description = cmark_node_first_child(image).flatMap { ReadingMarkdown.captionText(from: $0) }
-        return Caption(first: first, image: image, lineBreak: isBreak ? start : nil,
-                       repeatsImageDescription: !content.hasLink && content.text == description?.text)
+        let imageChildren: [GFMInline] = if case let .image(_, _, children, _) = image.kind { children } else { [] }
+        let description = ReadingMarkdown.captionText(from: imageChildren[...])
+        return Caption(
+            firstInlineIndex: firstIndex,
+            firstInlineRange: inlines[firstIndex].range,
+            imageID: image.id,
+            skipBreakIndex: isBreak ? startIndex : nil,
+            repeatsImageDescription: !content.hasLink && content.text == description?.text
+        )
     }
 }

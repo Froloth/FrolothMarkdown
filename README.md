@@ -2,7 +2,7 @@
 
 FrolothMarkdown provides five Swift libraries for parsing GitHub Flavored Markdown, math, code syntax, Mermaid diagrams, and local document images without UIKit, AppKit, or WebKit.
 
-The package exposes each library as a separate SwiftPM product so targets link only what they need. `FrolothMarkdown` wraps `swift-cmark` 0.9.0. The other four libraries have no external package dependencies. All five target iOS 16+ and macOS 13+ with Swift 6.2, include 115 tests, and use the MIT license.
+The package exposes each library as a separate SwiftPM product so targets link only what they need. All five libraries are written in pure Swift with zero external package dependencies, target iOS 16+ and macOS 13+ with Swift 6.2, include 132 tests, and use the MIT license.
 
 ## Products
 
@@ -20,7 +20,7 @@ Add `FrolothMarkdown` to your `Package.swift` and link only the products you nee
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Froloth/FrolothMarkdown.git", from: "0.2.0")
+    .package(url: "https://github.com/Froloth/FrolothMarkdown.git", from: "0.3.0")
 ],
 targets: [
     .target(
@@ -73,4 +73,4 @@ swift test
 
 MIT. See [LICENSE](LICENSE).
 
-`FrolothMarkdown` depends on `swift-cmark` 0.9.0 under the BSD-2-Clause and MIT licenses. Its notices are in [THIRD_PARTY_LICENSES/swift-cmark-COPYING.txt](THIRD_PARTY_LICENSES/swift-cmark-COPYING.txt).
+Named HTML character entity data generated into `Sources/FrolothMarkdown/GFM/GFMEntities.swift` is sourced from the WHATWG HTML Living Standard under CC BY 4.0; see [THIRD_PARTY.md](THIRD_PARTY.md).

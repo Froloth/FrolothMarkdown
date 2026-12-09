@@ -2,7 +2,7 @@
 
 > Five Swift 6.2 libraries (iOS 16+, macOS 13+) for parsing GitHub Flavored Markdown, TeX math, code syntax, Mermaid diagrams, and local document images without UIKit, AppKit, or WebKit.
 
-Each library is exposed as its own SwiftPM product (`FrolothMarkdown`, `FrolothMarkdownImage`, `FrolothLaTeX`, `FrolothCodeSyntax`, `FrolothMermaid`). Only `FrolothMarkdown` depends on `swift-cmark` 0.9.0; the other four libraries have zero external package dependencies.
+All five products (`FrolothMarkdown`, `FrolothMarkdownImage`, `FrolothLaTeX`, `FrolothCodeSyntax`, `FrolothMermaid`) are implemented in pure Swift with zero external package dependencies.
 
 ## Documentation
 
@@ -22,6 +22,6 @@ Each library is exposed as its own SwiftPM product (`FrolothMarkdown`, `FrolothM
 
 ## Optional
 
-- [Contributor Agent Guide](AGENTS.md): Local build/test commands, 5-target layout, and `swift-cmark` license boundaries.
-- [Package Manifest](Package.swift): Swift 6.2 tools version, platform minimums, product definitions, and exact `swift-cmark` 0.9.0 pin.
-- [Third-Party Licenses](THIRD_PARTY_LICENSES/swift-cmark-COPYING.txt): BSD-2-Clause and MIT license notices for `swift-cmark`.
+- [Contributor Agent Guide](AGENTS.md): Local build/test commands, 5-target layout, and zero-dependency boundaries.
+- [Package Manifest](Package.swift): Swift 6.2 tools version, platform minimums, and product definitions.
+- [Third-Party Data](THIRD_PARTY.md): Attribution for WHATWG HTML Living Standard entity data (CC BY 4.0) used in `GFMEntities.swift`.

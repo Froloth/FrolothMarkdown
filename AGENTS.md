@@ -13,7 +13,7 @@ swift test
 
 | Target | Responsibility | External Deps |
 | --- | --- | --- |
-| `Sources/FrolothMarkdown` | GFM AST (`ReadingBlocks`), HTML/text (`ReadingMarkdown`), tables, selection, translation | `swift-cmark` 0.9.0 |
+| `Sources/FrolothMarkdown` | Pure Swift GFM parser/renderer (`ReadingBlocks`, `ReadingMarkdown`), tables, selection, translation | None |
 | `Sources/FrolothMarkdownImage` | Safe subfolder image lookup (`MarkdownImageFolder`) & bounded decoding (`MarkdownImageDecoder`) | None |
 | `Sources/FrolothLaTeX` | TeX math parser (`MathParser`) and `MathNode` tree | None |
 | `Sources/FrolothCodeSyntax` | UTF-16 `NSRange` syntax tokenizer (`CodeSyntaxHighlighter`, `CodeSyntaxGrammar`) | None |
@@ -23,6 +23,6 @@ Each target has a matching test target under `Tests/<TargetName>Tests`.
 
 ## Dependency & License Boundary
 
-- Keep `FrolothMarkdownImage`, `FrolothLaTeX`, `FrolothCodeSyntax`, and `FrolothMermaid` free of `swift-cmark` and other external SwiftPM dependencies.
-- `FrolothMarkdown` pins `swift-cmark` to exact `0.9.0` (BSD-2-Clause / MIT). Preserve `THIRD_PARTY_LICENSES/swift-cmark-COPYING.txt` and update it if `swift-cmark` changes.
+- Keep all five libraries free of external SwiftPM package dependencies (pure Swift 6.2 + Apple system frameworks for `FrolothMarkdownImage` only).
+- Attribution for the WHATWG HTML entities table generated into `Sources/FrolothMarkdown/GFM/GFMEntities.swift` lives in `THIRD_PARTY.md`.
 - Keep public models `Sendable` under Swift 6.2 strict concurrency and keep UIKit/AppKit/WebKit out of all five targets.

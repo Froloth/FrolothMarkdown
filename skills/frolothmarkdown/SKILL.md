@@ -13,7 +13,7 @@ Each library is a separate SwiftPM product and Swift module. Importing `FrolothM
 
 | Need | SwiftPM Product & `import` | Key Entry Points | External Deps |
 | --- | --- | --- | --- |
-| GFM AST, source ranges, sanitized HTML, plain text, TOC, tables, translation | `FrolothMarkdown` | `ReadingBlocks`, `ReadingMarkdown`, `ReadingHeading`, `ReadingTable` | `swift-cmark` 0.9.0 |
+| GFM AST, source ranges, sanitized HTML, plain text, TOC, tables, translation | `FrolothMarkdown` | `ReadingBlocks`, `ReadingMarkdown`, `ReadingHeading`, `ReadingTable` | None |
 | Safe `<subfolder>/<file>` image lookup and bounded raster/SVG decoding | `FrolothMarkdownImage` | `MarkdownImageFolder`, `MarkdownImageDecoder` | None |
 | TeX math parsing to platform-independent AST | `FrolothLaTeX` | `MathParser`, `MathNode`, `MathParseResult` | None |
 | Code syntax tokenization into UTF-16 `NSRange` runs | `FrolothCodeSyntax` | `CodeSyntaxHighlighter`, `CodeSyntaxGrammar` | None |

@@ -8,20 +8,20 @@
   "excludeFolders": [
     "Tests",
     "Tests/**",
-    "THIRD_PARTY_LICENSES",
+    "Tools",
     ".build",
     ".swiftpm"
   ],
   "excludeFiles": [
     "LICENSE",
-    "Package.swift",
-    "Package.resolved"
+    "THIRD_PARTY.md",
+    "Package.swift"
   ],
   "rules": [
     "FrolothMarkdown ships 5 separate SwiftPM library products; link only what you need and import each module by its exact product name (FrolothMarkdown, FrolothMarkdownImage, FrolothLaTeX, FrolothCodeSyntax, FrolothMermaid).",
-    "Import FrolothMarkdown for ReadingBlocks, ReadingMarkdown (html, plainText, plainTexts, rewritingImages), ReadingHeading, ReadingTable, and translation APIs; it is the only product depending on swift-cmark 0.9.0.",
+    "Import FrolothMarkdown for ReadingBlocks, ReadingMarkdown (html, plainText, plainTexts, rewritingImages), ReadingHeading, ReadingTable, and translation APIs.",
     "Import FrolothMarkdownImage for MarkdownImageFolder and MarkdownImageDecoder, FrolothLaTeX for MathParser and MathNode, FrolothCodeSyntax for CodeSyntaxHighlighter and CodeSyntaxGrammar, and FrolothMermaid for MermaidParser and MermaidLayouter.",
-    "Requires Swift 6.2+, iOS 16+, and macOS 13+. All 5 modules avoid UIKit, AppKit, and WebKit; FrolothMarkdownImage, FrolothLaTeX, FrolothCodeSyntax, and FrolothMermaid have no external package dependencies.",
+    "Requires Swift 6.2+, iOS 16+, and macOS 13+. All 5 modules avoid UIKit, AppKit, WebKit, and external SwiftPM dependencies.",
     "Call MarkdownImageDecoder methods off the main thread; ReadingBlocks.markdown(in:) uses UTF-8 byte ranges, while CodeSyntaxHighlighter.Token.range uses UTF-16 NSRange.",
     "ReadingBlocks(markdown:image:) and ReadingMarkdown.html(_:baseURL:omittingImages:image:) require an image closure; pass { _ in nil } or { _ in .html(\"\") } when images are unused."
   ]

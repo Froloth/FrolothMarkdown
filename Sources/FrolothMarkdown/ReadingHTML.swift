@@ -1,4 +1,3 @@
-import cmark_gfm
 import Foundation
 
 /// An allow-listed raw HTML tag with sanitized attributes.
@@ -47,9 +46,15 @@ struct ReadingHTML {
     }
 
     private struct Markup {
-        let node: ReadingNode
+        let id: Int
         let index: Int
         let tag: ReadingHTMLTag?
+    }
+
+    private struct InlineContext {
+        let groupID: Int
+        let index: Int
+        let insideLinkOrImage: Bool
     }
 
     private static let tableTags: Set<String> = [
@@ -68,52 +73,92 @@ struct ReadingHTML {
     ])
 
     static func plainText(_ html: String) -> String {
-        // cmark emits script and style elements as separate raw HTML blocks.
+        // The parser emits script and style elements as separate raw HTML blocks.
         guard html.prefixMatch(of: #/(?i)\s*<(?:script|style)(?=[\s>])/#) == nil else { return "" }
-        var text = html.replacing(tags) {
+        let text = html.replacing(tags) {
             $0.output.2.map { textSeparators.contains($0.lowercased()) } == true ? " " : ""
         }
-        guard text.contains("&"), let length = Int32(exactly: text.utf8.count) else { return text }
-        var buffer = cmark_strbuf()
-        cmark_strbuf_init(cmark_get_default_mem_allocator(), &buffer, 0)
-        defer { cmark_strbuf_free(&buffer) }
-        text.withUTF8 { houdini_unescape_html_f(&buffer, $0.baseAddress, length) }
-        return String(cString: cmark_strbuf_cstr(&buffer))
+        return GFMEntities.unescapeHTML(text)
     }
 
-    private var literals: [ReadingNode: Literal] = [:]
+    private var literals: [Int: Literal] = [:]
+    private var inlineContexts: [Int: InlineContext] = [:]
+    private var inlineGroups: [Int: [GFMInline]] = [:]
 
-    init(root: ReadingNode, baseURL: URL?) {
-        guard let iterator = cmark_iter_new(root) else { return }
-        defer { cmark_iter_free(iterator) }
+    init(document: GFMDocument, baseURL: URL?) {
         let tokenizer = Tokenizer(baseURL: baseURL)
         var markup: [Markup] = []
-        var event = cmark_iter_next(iterator)
-        while event != CMARK_EVENT_DONE {
-            if event == CMARK_EVENT_ENTER, let node = cmark_iter_get_node(iterator),
-               [CMARK_NODE_HTML_BLOCK, CMARK_NODE_HTML_INLINE].contains(cmark_node_get_type(node)),
-               let literal = cmark_node_get_literal(node) {
-                let text = String(cString: literal)
-                let tokens = tokenizer.tokens(in: text)
-                literals[node] = Literal(text: text, tokens: tokens)
-                for (index, token) in tokens.enumerated() {
-                    guard case let .markup(tag) = token.content else { continue }
-                    markup.append(Markup(node: node, index: index, tag: tag))
+        var nextGroupID = 0
+
+        func record(id: Int, html: String) {
+            let tokens = tokenizer.tokens(in: html)
+            literals[id] = Literal(text: html, tokens: tokens)
+            for (index, token) in tokens.enumerated() {
+                guard case let .markup(tag) = token.content else { continue }
+                markup.append(Markup(id: id, index: index, tag: tag))
+            }
+        }
+
+        func walkInlines(_ inlines: [GFMInline], insideLinkOrImage: Bool) {
+            let groupID = nextGroupID
+            nextGroupID += 1
+            inlineGroups[groupID] = inlines
+            for (index, inline) in inlines.enumerated() {
+                switch inline.kind {
+                case let .htmlInline(raw):
+                    inlineContexts[inline.id] = InlineContext(
+                        groupID: groupID, index: index, insideLinkOrImage: insideLinkOrImage
+                    )
+                    record(id: inline.id, html: raw)
+                case let .emphasis(ch), let .strong(ch), let .strikethrough(ch):
+                    walkInlines(ch, insideLinkOrImage: insideLinkOrImage)
+                case let .link(_, _, ch), let .image(_, _, ch, _):
+                    walkInlines(ch, insideLinkOrImage: true)
+                case .text, .softBreak, .lineBreak, .code, .footnoteReference:
+                    break
                 }
             }
-            event = cmark_iter_next(iterator)
+        }
+
+        func walkBlocks(_ blocks: [GFMBlock]) {
+            for block in blocks {
+                switch block.kind {
+                case let .htmlBlock(literal, _):
+                    record(id: block.id, html: literal)
+                case let .paragraph(ins), let .heading(_, ins):
+                    walkInlines(ins, insideLinkOrImage: false)
+                case let .blockQuote(ch):
+                    walkBlocks(ch)
+                case let .list(list):
+                    for item in list.items {
+                        walkBlocks(item.blocks)
+                    }
+                case let .table(table):
+                    for row in table.rows {
+                        for cell in row.cells {
+                            walkInlines(cell.inlines, insideLinkOrImage: false)
+                        }
+                    }
+                case .codeBlock, .thematicBreak:
+                    break
+                }
+            }
+        }
+
+        walkBlocks(document.blocks)
+        for footnote in document.footnotes {
+            walkBlocks(footnote.blocks)
         }
         classifyTableMarkup(markup)
     }
 
-    subscript(node: ReadingNode) -> Literal {
-        if let literal = literals[node] { return literal }
-        let text = cmark_node_get_literal(node).map { String(cString: $0) } ?? ""
-        return Literal(text: text, tokens: [Token(range: text.startIndex..<text.endIndex, content: .text)])
+    func literal(for id: Int, fallback: String) -> Literal {
+        if let literal = literals[id] { return literal }
+        return Literal(text: fallback, tokens: [Token(range: fallback.startIndex..<fallback.endIndex, content: .text)])
     }
 
-    func sanitizeHTML(_ node: ReadingNode) -> String {
-        let html = self[node]
+    func sanitizeHTML(id: Int, fallback: String) -> String {
+        let html = literal(for: id, fallback: fallback)
         return html.tokens.map { token in
             if case .omitted = token.content { return "" }
             return token.tag?.html ?? html.text[token.range].replacingOccurrences(of: "<", with: "&lt;")
@@ -179,47 +224,42 @@ struct ReadingHTML {
 
     private mutating func keepAnchor(from start: Markup?, to end: Markup) {
         guard let start, let openingTag = start.tag, let url = openingTag.linkURL, var closingTag = end.tag,
-              Self.sharesInlineRun(start.node, end.node) else { return }
+              sharesInlineRun(start.id, end.id) else { return }
         set(.markup(openingTag), for: start)
         closingTag.linkURL = url
         set(.markup(closingTag), for: end)
     }
 
     private mutating func set(_ content: TokenContent, for markup: Markup) {
-        literals[markup.node]?.tokens[markup.index].content = content
+        literals[markup.id]?.tokens[markup.index].content = content
     }
 
-    private static func sharesInlineRun(_ start: ReadingNode, _ end: ReadingNode) -> Bool {
-        if start == end { return true }
-        guard cmark_node_get_type(start) == CMARK_NODE_HTML_INLINE,
-              cmark_node_get_type(end) == CMARK_NODE_HTML_INLINE,
-              cmark_node_parent(start) == cmark_node_parent(end) else { return false }
+    private func sharesInlineRun(_ startID: Int, _ endID: Int) -> Bool {
+        if startID == endID { return true }
+        guard let start = inlineContexts[startID],
+              let end = inlineContexts[endID],
+              !start.insideLinkOrImage,
+              !end.insideLinkOrImage,
+              start.groupID == end.groupID,
+              start.index < end.index,
+              let group = inlineGroups[start.groupID] else { return false }
         // A Markdown paragraph can split a raw anchor into siblings. Leave its label as text if pairing
         // would cross a block boundary or wrap an interactive Markdown inline.
-        var ancestor = cmark_node_parent(start)
-        while let node = ancestor {
-            if [CMARK_NODE_LINK, CMARK_NODE_IMAGE].contains(cmark_node_get_type(node)) { return false }
-            ancestor = cmark_node_parent(node)
+        for index in (start.index + 1)..<end.index {
+            if Self.containsInteractiveInline(group[index]) { return false }
         }
-        var sibling = cmark_node_next(start)
-        while let node = sibling {
-            if node == end { return true }
-            if containsInteractiveInline(node) { return false }
-            sibling = cmark_node_next(node)
-        }
-        return false
+        return true
     }
 
-    private static func containsInteractiveInline(_ node: ReadingNode) -> Bool {
-        if [CMARK_NODE_LINK, CMARK_NODE_IMAGE, CMARK_NODE_FOOTNOTE_REFERENCE].contains(cmark_node_get_type(node)) {
+    private static func containsInteractiveInline(_ inline: GFMInline) -> Bool {
+        switch inline.kind {
+        case .link, .image, .footnoteReference:
             return true
+        case let .emphasis(ch), let .strong(ch), let .strikethrough(ch):
+            return ch.contains(where: containsInteractiveInline)
+        case .text, .softBreak, .lineBreak, .code, .htmlInline:
+            return false
         }
-        var child = cmark_node_first_child(node)
-        while let current = child {
-            if containsInteractiveInline(current) { return true }
-            child = cmark_node_next(current)
-        }
-        return false
     }
 
     private struct Tokenizer {
@@ -295,13 +335,7 @@ struct ReadingHTML {
             guard let value, !value.isEmpty else { return nil }
             var text = String(value)
             if text.contains("&") {
-                guard let length = Int32(exactly: text.utf8.count) else { return nil }
-                // cmark uses the same entity decoder for Markdown destinations.
-                var buffer = cmark_strbuf()
-                cmark_strbuf_init(cmark_get_default_mem_allocator(), &buffer, 0)
-                defer { cmark_strbuf_free(&buffer) }
-                text.withUTF8 { houdini_unescape_html_f(&buffer, $0.baseAddress, length) }
-                text = String(cString: cmark_strbuf_cstr(&buffer))
+                text = GFMEntities.unescapeHTML(text)
             }
             let address = text.replacing(#/[\t\n\r]/#, with: "").trimmingCharacters(in: whitespace)
             return ReadingMarkdown.webURL(address, relativeTo: baseURL)

@@ -1,5 +1,3 @@
-import cmark_gfm
-import cmark_gfm_extensions
 import Foundation
 
 /// The Markdown engine functions outside the document model: body HTML conversion, plain text,
@@ -7,30 +5,6 @@ import Foundation
 ///
 /// The functions take values and functions only. They do not read files and they write no log.
 public enum ReadingMarkdown {
-    static let extensionsRegistered: Void = { cmark_gfm_core_extensions_ensure_registered() }()
-    static let readingExtensions = ["table", "strikethrough", "autolink", "tasklist"]
-
-    /// cmark may set a task to checked when its label contains "[x]". Use the marker at the item start.
-    static func correctTaskStates(in root: ReadingNode, markdown: String) {
-        guard markdown.contains("[ ]"), let iterator = cmark_iter_new(root) else { return }
-        defer { cmark_iter_free(iterator) }
-        let lines = ReadingLines(markdown)
-        var event = cmark_iter_next(iterator)
-        while event != CMARK_EVENT_DONE {
-            defer { event = cmark_iter_next(iterator) }
-            guard event == CMARK_EVENT_ENTER, let node = cmark_iter_get_node(iterator),
-                  cmark_node_get_type(node) == CMARK_NODE_ITEM,
-                  cmark_gfm_extensions_get_tasklist_item_checked(node) else { continue }
-            let line = Int(cmark_node_get_start_line(node))
-            let start = lines.offset(line: line, column: Int(cmark_node_get_start_column(node)))
-            let end = lines.end(of: line)
-            guard let bracket = lines.bytes[start..<end].firstIndex(of: UInt8(ascii: "[")),
-                  bracket + 2 < end,
-                  lines.bytes[bracket + 1] == UInt8(ascii: " "), lines.bytes[bracket + 2] == UInt8(ascii: "]")
-            else { continue }
-            cmark_gfm_extensions_set_tasklist_item_checked(node, false)
-        }
-    }
 
     /// The `http` or `https` address that `value` names, resolved against `base`. Any other value gives `nil`.
     public static func webURL(_ value: String, relativeTo base: URL?) -> URL? {
@@ -52,7 +26,7 @@ public enum ReadingMarkdown {
         protectingMath(markdown).text
     }
 
-    /// Rewrites math spans as code so that cmark does not parse them as Markdown.
+    /// Rewrites math spans as code so that Markdown parsing does not interpret them as Markdown.
     /// The edits record each rewritten span for the document model.
     public static func protectingMath(_ markdown: String) -> ProtectedMath {
         guard mayContainMath(markdown) else {

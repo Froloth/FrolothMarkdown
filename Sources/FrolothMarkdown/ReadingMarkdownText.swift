@@ -1,5 +1,3 @@
-import cmark_gfm
-import cmark_gfm_extensions
 import Foundation
 
 extension ReadingMarkdown {
@@ -12,85 +10,103 @@ extension ReadingMarkdown {
     public static func plainTexts(
         _ markdown: String, excludingLeadingHeading: Bool
     ) -> (search: String, prose: String) {
-        guard !markdown.isEmpty, let parser = cmark_parser_new(CMARK_OPT_FOOTNOTES) else { return ("", "") }
-        defer { cmark_parser_free(parser) }
-        _ = extensionsRegistered
-        for name in readingExtensions {
-            cmark_parser_attach_syntax_extension(parser, cmark_find_syntax_extension(name))
-        }
-        markdown.withCString { cmark_parser_feed(parser, $0, markdown.utf8.count) }
-        guard let root = cmark_parser_finish(parser) else { return ("", "") }
-        defer { cmark_node_free(root) }
-        return plainTexts(in: root, excludingLeadingHeading: excludingLeadingHeading)
-    }
-
-    private static func plainTexts(
-        in root: UnsafeMutablePointer<cmark_node>, excludingLeadingHeading: Bool
-    ) -> (search: String, prose: String) {
-        guard let iterator = cmark_iter_new(root) else { return ("", "") }
-        defer { cmark_iter_free(iterator) }
-
-        let excludedHeading = excludingLeadingHeading ? cmark_node_first_child(root) : nil
-        var insideExcludedHeading = false
+        guard !markdown.isEmpty else { return ("", "") }
+        let document = GFMParser.parse(markdown, options: [.table, .strikethrough, .autolink, .tasklist, .footnotes])
         var search = ""
         var prose = ""
-        var event = cmark_iter_next(iterator)
-        while event != CMARK_EVENT_DONE {
-            defer { event = cmark_iter_next(iterator) }
-            guard let node = cmark_iter_get_node(iterator) else { continue }
-            let type = cmark_node_get_type(node)
-            if node == excludedHeading, type == CMARK_NODE_HEADING {
-                insideExcludedHeading = event == CMARK_EVENT_ENTER
+
+        func emit(_ text: String, isCodeBlock: Bool = false, excluded: Bool) {
+            search += text
+            if !excluded {
+                prose += isCodeBlock ? " " : text
             }
-            guard let part = textPart(of: node, event: event, type: type) else { continue }
-            search += part.text
-            if !insideExcludedHeading {
-                prose += part.isCodeBlock ? " " : part.text
+        }
+
+        func walkInlines(_ inlines: [GFMInline], excluded: Bool) {
+            for inline in inlines {
+                switch inline.kind {
+                case let .text(s), let .code(s):
+                    emit(s, excluded: excluded)
+                case let .htmlInline(raw):
+                    emit(ReadingHTML.plainText(raw), excluded: excluded)
+                case .softBreak, .lineBreak:
+                    emit(" ", excluded: excluded)
+                case let .emphasis(ch), let .strong(ch), let .strikethrough(ch),
+                     let .link(_, _, ch), let .image(_, _, ch, _):
+                    walkInlines(ch, excluded: excluded)
+                case .footnoteReference:
+                    break
+                }
             }
+        }
+
+        func walkBlocks(_ blocks: [GFMBlock], excludeFirstHeading: Bool) {
+            for (index, block) in blocks.enumerated() {
+                switch block.kind {
+                case let .paragraph(inlines):
+                    walkInlines(inlines, excluded: false)
+                    emit(" ", excluded: false)
+                case let .heading(_, inlines):
+                    let excluded = excludeFirstHeading && index == 0
+                    walkInlines(inlines, excluded: excluded)
+                    emit(" ", excluded: false)
+                case let .blockQuote(children):
+                    walkBlocks(children, excludeFirstHeading: false)
+                case let .list(list):
+                    for item in list.items {
+                        walkBlocks(item.blocks, excludeFirstHeading: false)
+                    }
+                case let .codeBlock(_, literal, _):
+                    emit(" " + literal + " ", isCodeBlock: true, excluded: false)
+                case let .htmlBlock(literal, _):
+                    let isPre = literal.prefixMatch(of: #/(?i)\s*<pre(?=[\s>])/#) != nil
+                    emit(" " + ReadingHTML.plainText(literal) + " ", isCodeBlock: isPre, excluded: false)
+                case .thematicBreak:
+                    break
+                case let .table(table):
+                    for row in table.rows {
+                        for cell in row.cells {
+                            walkInlines(cell.inlines, excluded: false)
+                            emit(" ", excluded: false)
+                        }
+                    }
+                }
+            }
+        }
+
+        walkBlocks(document.blocks, excludeFirstHeading: excludingLeadingHeading)
+        for footnote in document.footnotes {
+            walkBlocks(footnote.blocks, excludeFirstHeading: false)
         }
         return (search.split(whereSeparator: \.isWhitespace).joined(separator: " "), prose)
     }
 
-    private static func textPart(
-        of node: UnsafeMutablePointer<cmark_node>, event: cmark_event_type, type: cmark_node_type
-    ) -> (text: String, isCodeBlock: Bool)? {
-        switch (event, type) {
-        case (CMARK_EVENT_ENTER, CMARK_NODE_TEXT), (CMARK_EVENT_ENTER, CMARK_NODE_CODE):
-            return (String(cString: cmark_node_get_literal(node)), false)
-        case (CMARK_EVENT_ENTER, CMARK_NODE_CODE_BLOCK):
-            return (" " + String(cString: cmark_node_get_literal(node)) + " ", true)
-        case (CMARK_EVENT_ENTER, CMARK_NODE_HTML_BLOCK):
-            let html = String(cString: cmark_node_get_literal(node))
-            return (" " + ReadingHTML.plainText(html) + " ", html.prefixMatch(of: #/(?i)\s*<pre(?=[\s>])/#) != nil)
-        case (CMARK_EVENT_ENTER, CMARK_NODE_HTML_INLINE):
-            return (ReadingHTML.plainText(String(cString: cmark_node_get_literal(node))), false)
-        case (CMARK_EVENT_ENTER, CMARK_NODE_LINEBREAK), (CMARK_EVENT_ENTER, CMARK_NODE_SOFTBREAK),
-             (CMARK_EVENT_EXIT, CMARK_NODE_PARAGRAPH), (CMARK_EVENT_EXIT, CMARK_NODE_HEADING):
-            return (" ", false)
-        case (CMARK_EVENT_EXIT, _) where String(cString: cmark_node_get_type_string(node)) == "table_cell":
-            return (" ", false)
-        default: return nil
-        }
-    }
-
-    static func captionText(from first: ReadingNode) -> (text: String, hasLink: Bool)? {
+    static func captionText(from inlines: ArraySlice<GFMInline>) -> (text: String, hasLink: Bool)? {
         var text = ""
         var hasLink = false
-        var sibling: ReadingNode? = first
-        while let node = sibling {
-            sibling = cmark_node_next(node)
-            guard let iterator = cmark_iter_new(node) else { return nil }
-            defer { cmark_iter_free(iterator) }
-            var event = cmark_iter_next(iterator)
-            while event != CMARK_EVENT_DONE {
-                defer { event = cmark_iter_next(iterator) }
-                guard let part = cmark_iter_get_node(iterator) else { continue }
-                let type = cmark_node_get_type(part)
-                if type == CMARK_NODE_IMAGE || type == CMARK_NODE_HTML_INLINE { return nil }
-                if type == CMARK_NODE_LINK || type == CMARK_NODE_FOOTNOTE_REFERENCE { hasLink = true }
-                text += textPart(of: part, event: event, type: type)?.text ?? ""
+
+        func walk(_ slice: ArraySlice<GFMInline>) -> Bool {
+            for inline in slice {
+                switch inline.kind {
+                case .image, .htmlInline:
+                    return false
+                case let .text(s), let .code(s):
+                    text += s
+                case .softBreak, .lineBreak:
+                    text += " "
+                case let .emphasis(ch), let .strong(ch), let .strikethrough(ch):
+                    if !walk(ch[...]) { return false }
+                case let .link(_, _, ch):
+                    hasLink = true
+                    if !walk(ch[...]) { return false }
+                case .footnoteReference:
+                    hasLink = true
+                }
             }
+            return true
         }
+
+        guard walk(inlines) else { return nil }
         return (normalizedCaption(text), hasLink)
     }
 
@@ -113,37 +129,175 @@ extension ReadingMarkdown {
         case render
     }
 
-    /// Changes image destinations and writes the document as CommonMark again.
+    /// Changes image destinations while preserving unrelated Markdown syntax.
     /// - Parameter destination: Receives each image destination as written. It returns the new destination,
     ///   or `nil` to keep the image.
     /// - Returns: The rewritten Markdown, or `nil` when no destination changed.
     public static func rewritingImages(
         in markdown: String, destination: (String) -> String?
     ) throws(RewriteFailure) -> String? {
-        _ = extensionsRegistered
-        guard let parser = cmark_parser_new(0) else { throw .allocate }
-        defer { cmark_parser_free(parser) }
-        for name in ["table", "strikethrough", "autolink"] {
-            cmark_parser_attach_syntax_extension(parser, cmark_find_syntax_extension(name))
-        }
-        markdown.withCString { cmark_parser_feed(parser, $0, markdown.utf8.count) }
-        guard let root = cmark_parser_finish(parser) else { throw .parse }
-        defer { cmark_node_free(root) }
-        guard let iterator = cmark_iter_new(root) else { throw .allocate }
-        defer { cmark_iter_free(iterator) }
-        var changed = false
-        while cmark_iter_next(iterator) != CMARK_EVENT_DONE {
-            guard cmark_iter_get_event_type(iterator) == CMARK_EVENT_ENTER,
-                  let node = cmark_iter_get_node(iterator),
-                  cmark_node_get_type(node) == CMARK_NODE_IMAGE else { continue }
-            if let replacement = destination(String(cString: cmark_node_get_url(node))) {
-                cmark_node_set_url(node, replacement)
-                changed = true
+        let document = GFMParser.parse(markdown, options: [.table, .strikethrough, .autolink, .tasklist, .footnotes])
+        let sourceBytes = Array(markdown.utf8)
+        var edits: [(range: Range<Int>, replacement: String)] = []
+
+        func visitInlines(_ inlines: [GFMInline]) {
+            for inline in inlines {
+                switch inline.kind {
+                case let .image(currentDest, title, children, syntax):
+                    if let newDest = destination(currentDest) {
+                        switch syntax {
+                        case let .inline(destRange, isAngleBracketed):
+                            let formatted = formatInlineDestination(newDest, insideExistingAngles: isAngleBracketed)
+                            edits.append((destRange, formatted))
+                        case .reference:
+                            let alt = extractAltSource(in: sourceBytes, imageRange: inline.range)
+                                ?? flattenedPlainAlt(children)
+                            let formattedDest = formatInlineDestination(newDest, insideExistingAngles: false)
+                            let titlePart = title.map {
+                                " \"\($0.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\""
+                            } ?? ""
+                            edits.append((inline.range, "![\(alt)](\(formattedDest)\(titlePart))"))
+                        }
+                    }
+                    visitInlines(children)
+                case let .emphasis(ch), let .strong(ch), let .strikethrough(ch), let .link(_, _, ch):
+                    visitInlines(ch)
+                case .text, .softBreak, .lineBreak, .code, .htmlInline, .footnoteReference:
+                    break
+                }
             }
         }
-        guard changed else { return nil }
-        guard let rendered = cmark_render_commonmark(root, 0, 0) else { throw .render }
-        defer { free(rendered) }
-        return String(cString: rendered)
+
+        func visitBlocks(_ blocks: [GFMBlock]) {
+            for block in blocks {
+                switch block.kind {
+                case let .paragraph(ins), let .heading(_, ins):
+                    visitInlines(ins)
+                case let .blockQuote(ch):
+                    visitBlocks(ch)
+                case let .list(list):
+                    list.items.forEach { visitBlocks($0.blocks) }
+                case let .table(table):
+                    table.rows.forEach { $0.cells.forEach { visitInlines($0.inlines) } }
+                case .codeBlock, .htmlBlock, .thematicBreak:
+                    break
+                }
+            }
+        }
+
+        visitBlocks(document.blocks)
+        for footnote in document.footnotes {
+            visitBlocks(footnote.blocks)
+        }
+        guard !edits.isEmpty else { return nil }
+
+        // Sort descending by lowerBound and skip nested edits contained within an enclosing replacement.
+        edits.sort { lhs, rhs in
+            if lhs.range.lowerBound != rhs.range.lowerBound {
+                return lhs.range.lowerBound > rhs.range.lowerBound
+            }
+            return lhs.range.upperBound > rhs.range.upperBound
+        }
+        var nonOverlapping: [(range: Range<Int>, replacement: String)] = []
+        var fullReplacements: [Range<Int>] = []
+        for edit in edits {
+            if fullReplacements.contains(where: {
+                $0.lowerBound <= edit.range.lowerBound && edit.range.upperBound <= $0.upperBound
+            }) {
+                continue
+            }
+            nonOverlapping.append(edit)
+            fullReplacements.append(edit.range)
+        }
+
+        var outputBytes = sourceBytes
+        for edit in nonOverlapping {
+            outputBytes.replaceSubrange(edit.range, with: edit.replacement.utf8)
+        }
+        return String(decoding: outputBytes, as: UTF8.self)
+    }
+
+    private static func formatInlineDestination(_ value: String, insideExistingAngles: Bool) -> String {
+        if insideExistingAngles {
+            return escapeAngleDestination(value)
+        }
+        if needsAngleBrackets(value) {
+            return "<" + escapeAngleDestination(value) + ">"
+        }
+        return value
+    }
+
+    private static func escapeAngleDestination(_ value: String) -> String {
+        var out = ""
+        for ch in value {
+            if ch == "<" || ch == ">" || ch == "\\" {
+                out.append("\\")
+                out.append(ch)
+            } else if ch == "\r" || ch == "\n" {
+                out.append(" ")
+            } else {
+                out.append(ch)
+            }
+        }
+        return out
+    }
+
+    private static func needsAngleBrackets(_ value: String) -> Bool {
+        guard !value.isEmpty else { return true }
+        var parenDepth = 0
+        for b in value.utf8 {
+            if b <= 0x20 || b == 0x7F || b == UInt8(ascii: "<") || b == UInt8(ascii: ">") {
+                return true
+            }
+            if b == UInt8(ascii: "(") {
+                parenDepth += 1
+            } else if b == UInt8(ascii: ")") {
+                parenDepth -= 1
+                if parenDepth < 0 { return true }
+            }
+        }
+        return parenDepth != 0
+    }
+
+    private static func extractAltSource(in bytes: [UInt8], imageRange: Range<Int>) -> String? {
+        let start = imageRange.lowerBound
+        let end = min(imageRange.upperBound, bytes.count)
+        guard start + 2 < end, bytes[start] == UInt8(ascii: "!"), bytes[start + 1] == UInt8(ascii: "[") else {
+            return nil
+        }
+        let altStart = start + 2
+        var cursor = altStart
+        var depth = 1
+        while cursor < end {
+            let b = bytes[cursor]
+            if b == UInt8(ascii: "\\") && cursor + 1 < end {
+                cursor += 2
+            } else if b == UInt8(ascii: "[") {
+                depth += 1
+                cursor += 1
+            } else if b == UInt8(ascii: "]") {
+                depth -= 1
+                if depth == 0 {
+                    return String(decoding: bytes[altStart..<cursor], as: UTF8.self)
+                }
+                cursor += 1
+            } else {
+                cursor += 1
+            }
+        }
+        return nil
+    }
+
+    private static func flattenedPlainAlt(_ inlines: [GFMInline]) -> String {
+        inlines.map { inline in
+            switch inline.kind {
+            case let .text(s), let .code(s): s
+            case .softBreak, .lineBreak: " "
+            case let .emphasis(ch), let .strong(ch), let .strikethrough(ch),
+                 let .link(_, _, ch), let .image(_, _, ch, _):
+                flattenedPlainAlt(ch)
+            case .htmlInline, .footnoteReference: ""
+            }
+        }.joined()
     }
 }

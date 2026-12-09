@@ -11,17 +11,8 @@ let package = Package(
         .library(name: "FrolothCodeSyntax", targets: ["FrolothCodeSyntax"]),
         .library(name: "FrolothMermaid", targets: ["FrolothMermaid"])
     ],
-    dependencies: [
-        .package(url: "https://github.com/swiftlang/swift-cmark", exact: "0.9.0")
-    ],
     targets: [
-        .target(
-            name: "FrolothMarkdown",
-            dependencies: [
-                .product(name: "cmark-gfm", package: "swift-cmark"),
-                .product(name: "cmark-gfm-extensions", package: "swift-cmark")
-            ]
-        ),
+        .target(name: "FrolothMarkdown"),
         .target(name: "FrolothMarkdownImage"),
         .target(name: "FrolothLaTeX"),
         .target(name: "FrolothCodeSyntax"),

@@ -1,18 +1,14 @@
-import cmark_gfm
-import cmark_gfm_extensions
 import Foundation
 
 extension ReadingNodeConverter {
     // MARK: - Blocks
 
-    func blocks(of parent: ReadingNode, containers: [ReadingNode]) -> [ReadingBlock] {
-        var flow = ReadingFlow(start: blockRange(parent).lowerBound)
-        for node in children(of: parent) {
-            switch cmark_node_get_type(node) {
-            case CMARK_NODE_FOOTNOTE_DEFINITION:
-                continue
-            case CMARK_NODE_HTML_BLOCK:
-                for token in htmlBlockTokens(node) {
+    func blocks(of gfmBlocks: [GFMBlock], start: Int) -> [ReadingBlock] {
+        var flow = ReadingFlow(start: start)
+        for gfmBlock in gfmBlocks {
+            switch gfmBlock.kind {
+            case let .htmlBlock(literal, lineRanges):
+                for token in htmlBlockTokens(id: gfmBlock.id, literal: literal, lineRanges: lineRanges) {
                     if let tag = token.tag {
                         flow.tag(tag, range: token.range)
                     } else {
@@ -20,135 +16,150 @@ extension ReadingNodeConverter {
                     }
                 }
             default:
-                if let block = block(node, containers: containers) { flow.append(block) }
+                if let converted = block(gfmBlock) {
+                    flow.append(converted)
+                }
             }
         }
         return flow.finish()
     }
 
-    func block(_ node: ReadingNode, containers: [ReadingNode]) -> ReadingBlock? {
-        let range = blockRange(node)
+    func block(_ gfmBlock: GFMBlock) -> ReadingBlock? {
+        let range = original(gfmBlock.range)
         let kind: ReadingBlock.Kind
-        switch cmark_node_get_type(node) {
-        case CMARK_NODE_PARAGRAPH:
-            let leaf = leaf(node, containers: containers)
-            let children = inlines(of: node, leaf: leaf)
-            let caption = imageCaptions[node].flatMap { caption in
-                parsedRange(caption.first, leaf: leaf).map {
-                    ReadingBlock.ImageCaption(start: original($0).lowerBound,
-                                              repeatsImageDescription: caption.repeatsImageDescription)
-                }
+        switch gfmBlock.kind {
+        case let .paragraph(gfmInlines):
+            let converted = inlines(gfmInlines)
+            let caption = imageCaptions[gfmBlock.id].map { cap in
+                ReadingBlock.ImageCaption(
+                    start: original(cap.firstInlineRange).lowerBound,
+                    repeatsImageDescription: cap.repeatsImageDescription
+                )
             }
-            return ReadingBlock(kind: .paragraph(children), range: range, imageCaption: caption)
-        case CMARK_NODE_HEADING:
-            kind = .heading(level: Int(cmark_node_get_heading_level(node)),
-                            inlines(of: node, leaf: leaf(node, containers: containers)))
-        case CMARK_NODE_BLOCK_QUOTE:
-            kind = .quote(blocks(of: node, containers: containers + [node]))
-        case CMARK_NODE_LIST:
-            kind = .list(list(node, containers: containers + [node]))
-        case CMARK_NODE_CODE_BLOCK:
-            kind = code(node, start: lines.offset(line: Int(cmark_node_get_start_line(node)),
-                                                  column: Int(cmark_node_get_start_column(node))))
-        case CMARK_NODE_THEMATIC_BREAK:
+            return ReadingBlock(kind: .paragraph(converted), range: range, imageCaption: caption)
+
+        case let .heading(level, gfmInlines):
+            kind = .heading(level: level, inlines(gfmInlines))
+
+        case let .blockQuote(children):
+            kind = .quote(blocks(of: children, start: range.lowerBound))
+
+        case let .list(gfmList):
+            kind = .list(list(gfmList))
+
+        case let .codeBlock(info, literal, _):
+            kind = code(info: info, literal: literal, start: gfmBlock.range.lowerBound)
+
+        case .thematicBreak:
             kind = .rule
-        default:
-            guard typeName(node) == "table" else { return nil }
-            kind = .table(table(node, containers: containers + [node]))
+
+        case let .table(gfmTable):
+            kind = .table(table(gfmTable))
+
+        case .htmlBlock:
+            return nil
         }
         return ReadingBlock(kind: kind, range: range)
     }
 
-    private func leaf(_ node: ReadingNode, containers: [ReadingNode]) -> Leaf {
-        Leaf(line: Int(cmark_node_get_start_line(node)),
-             blockOffset: Int(cmark_node_get_start_column(node)) - 1 + Int(node.pointee.internal_offset),
-             containers: containers)
-    }
-
-    private func list(_ node: ReadingNode, containers: [ReadingNode]) -> ReadingList {
-        let isOrdered = cmark_node_get_list_type(node) == CMARK_ORDERED_LIST
-        let items = children(of: node).map { item in
-            let task: ReadingListItem.Task? = typeName(item) == "tasklist"
-                ? (cmark_gfm_extensions_get_tasklist_item_checked(item) ? .checked : .unchecked) : nil
-            return ReadingListItem(task: task, blocks: blocks(of: item, containers: containers + [item]),
-                                   range: blockRange(item))
+    private func list(_ gfmList: GFMList) -> ReadingList {
+        let items = gfmList.items.map { item in
+            let task: ReadingListItem.Task? = item.taskState.map {
+                $0 == .checked ? .checked : .unchecked
+            }
+            let itemRange = original(item.range)
+            return ReadingListItem(
+                task: task,
+                blocks: blocks(of: item.blocks, start: itemRange.lowerBound),
+                range: itemRange
+            )
         }
-        return ReadingList(isOrdered: isOrdered, start: isOrdered ? Int(cmark_node_get_list_start(node)) : 1,
-                           isTight: cmark_node_get_list_tight(node) != 0, items: items)
+        return ReadingList(
+            isOrdered: gfmList.isOrdered,
+            start: gfmList.isOrdered ? gfmList.start : 1,
+            isTight: gfmList.isTight,
+            items: items
+        )
     }
 
-    private func code(_ node: ReadingNode, start: Int) -> ReadingBlock.Kind {
+    private func code(info: String?, literal: String, start: Int) -> ReadingBlock.Kind {
         if let tex = mathTeX(at: start, isDisplay: true) { return .math(tex) }
-        var text = cmark_node_get_literal(node).map { String(cString: $0) } ?? ""
+        var text = literal
         if text.hasSuffix("\n") { text.removeLast() }
-        let info = cmark_node_get_fence_info(node).map { String(cString: $0) } ?? ""
-        let language = info.split(whereSeparator: \.isWhitespace).first.map { $0.lowercased() }
+        let language = info?.split(whereSeparator: \.isWhitespace).first.map { $0.lowercased() }
         return .code(ReadingCode(language: language, text: text))
     }
 
-    private func table(_ node: ReadingNode, containers: [ReadingNode]) -> ReadingTable {
-        let columns = Int(cmark_gfm_extensions_get_table_columns(node))
-        let alignments: [ReadingTable.Alignment?] = (0..<columns).map { index in
-            switch cmark_gfm_extensions_get_table_alignments(node)?[index] {
-            case UInt8(ascii: "l"): .left
-            case UInt8(ascii: "c"): .center
-            case UInt8(ascii: "r"): .right
-            default: nil
+    private func table(_ gfmTable: GFMTable) -> ReadingTable {
+        let alignments: [ReadingTable.Alignment?] = gfmTable.alignments.map { align in
+            switch align {
+            case .left: .left
+            case .center: .center
+            case .right: .right
+            case .none: nil
             }
         }
-        let rows = children(of: node).map { row in
-            let isHeader = typeName(row) == "table_header"
-            let cells = children(of: row).enumerated().map { index, cell in
-                let inlines = inlines(of: cell, leaf: leaf(cell, containers: containers + [row]))
-                let range = blockRange(cell)
+        let rows = gfmTable.rows.map { row in
+            let cells = row.cells.enumerated().map { index, cell in
+                let converted = inlines(cell.inlines)
+                let cellRange = original(cell.range)
                 return ReadingTableCell(
-                    isHeader: isHeader, rowSpan: 1, columnSpan: 1,
+                    isHeader: row.isHeader,
+                    rowSpan: 1,
+                    columnSpan: 1,
                     alignment: index < alignments.count ? alignments[index] : nil,
-                    blocks: inlines.isEmpty ? [] : [ReadingBlock(kind: .plain(inlines), range: range)], range: range
+                    blocks: converted.isEmpty ? [] : [ReadingBlock(kind: .plain(converted), range: cellRange)],
+                    range: cellRange
                 )
             }
-            return ReadingTableRow(section: isHeader ? .head : .body, cells: cells, range: blockRange(row))
+            return ReadingTableRow(
+                section: row.isHeader ? .head : .body,
+                cells: cells,
+                range: original(row.range)
+            )
         }
         return ReadingTable(source: .markdown, caption: nil, rows: rows)
     }
 
-    /// Raw HTML block tokens. Each literal line is the end of its source line after the container markers.
-    private func htmlBlockTokens(_ node: ReadingNode) -> [HTMLPiece] {
-        let html = rawHTML[node]
-        let firstLine = Int(cmark_node_get_start_line(node))
+    /// Raw HTML block tokens mapped line-by-line back to original byte ranges.
+    private func htmlBlockTokens(id: Int, literal: String, lineRanges: [Range<Int>]) -> [HTMLPiece] {
+        let html = rawHTML.literal(for: id, fallback: literal)
         var literalStarts: [Int] = []
-        var parsedStarts: [Int] = []
         var offset = 0
-        for (index, line) in html.text.utf8.split(separator: 10, omittingEmptySubsequences: false).enumerated() {
+        for line in html.text.utf8.split(separator: 10, omittingEmptySubsequences: false) {
             literalStarts.append(offset)
-            parsedStarts.append(max(lines.end(of: firstLine + index) - line.count, lines.start(of: firstLine + index)))
             offset += line.count + 1
         }
         return htmlTokens(html) { byte in
-            let index = max((literalStarts.lastIndex { $0 <= byte } ?? 0), 0)
-            return parsedStarts[index] + byte - literalStarts[index]
+            guard !lineRanges.isEmpty else { return byte }
+            let index = min(max((literalStarts.lastIndex { $0 <= byte } ?? 0), 0), lineRanges.count - 1)
+            let lineRange = lineRanges[index]
+            return min(lineRange.lowerBound + (byte - literalStarts[index]), lineRange.upperBound)
         }
     }
 
     // MARK: - Inlines
 
-    func inlines(of parent: ReadingNode, leaf: Leaf) -> [ReadingInline] {
+    func inlines(_ gfmInlines: [GFMInline], parentIsStrong: Bool = false) -> [ReadingInline] {
         var run = ReadingInlineRun(trimsWhitespace: false)
-        let nodes = children(of: parent)
-        let ranges = inlineRanges(nodes, leaf: leaf)
-        for (node, located) in zip(nodes, ranges) {
-            let parsed = located ?? (run.end..<run.end)
-            let range = located.map(original) ?? (run.end..<run.end)
-            switch cmark_node_get_type(node) {
-            case CMARK_NODE_HTML_INLINE:
-                for token in htmlTokens(rawHTML[node], location: { parsed.lowerBound + $0 }) {
+        for inline in gfmInlines {
+            let parsed = inline.range
+            let range = original(parsed)
+            switch inline.kind {
+            case let .htmlInline(raw):
+                for token in htmlTokens(
+                    rawHTML.literal(for: inline.id, fallback: raw),
+                    location: { parsed.lowerBound + $0 }
+                ) {
                     inlineHTML(token.tag, text: token.text, range: token.range, run: &run)
                 }
-            case CMARK_NODE_STRONG where cmark_node_get_type(parent) == CMARK_NODE_STRONG:
+
+            case let .strong(children) where parentIsStrong:
                 // The HTML conversion writes one `<strong>` for strong emphasis directly inside strong emphasis.
-                inlines(of: node, leaf: leaf).forEach { run.append($0) }
+                inlines(children, parentIsStrong: true).forEach { run.append($0) }
+
             default:
-                if let kind = inlineKind(node, parsedStart: parsed.lowerBound, leaf: leaf) {
+                if let kind = inlineKind(inline) {
                     run.append(ReadingInline(kind: kind, range: range))
                 }
             }
@@ -156,44 +167,33 @@ extension ReadingNodeConverter {
         return run.finish()
     }
 
-    /// Parsed-text ranges of sibling inlines. An inline ends no later than the next one starts, because the
-    /// autolink extension shortens the text before a link without updating its recorded end.
-    private func inlineRanges(_ nodes: [ReadingNode], leaf: Leaf) -> [Range<Int>?] {
-        var ranges = nodes.map { parsedRange($0, leaf: leaf) }
-        for index in ranges.indices.dropLast() {
-            guard let range = ranges[index], let next = ranges[index + 1]?.lowerBound, next >= range.lowerBound
-            else { continue }
-            ranges[index] = range.lowerBound..<min(range.upperBound, next)
+    private func inlineKind(_ inline: GFMInline) -> ReadingInline.Kind? {
+        switch inline.kind {
+        case let .text(s):
+            return .text(s)
+        case .softBreak:
+            return .softBreak
+        case .lineBreak:
+            return .lineBreak
+        case let .code(s):
+            return mathTeX(at: inline.range.lowerBound, isDisplay: false).map { .math($0) } ?? .code(s)
+        case let .emphasis(ch):
+            return .styled(.emphasis, inlines(ch))
+        case let .strong(ch):
+            return .styled(.strong, inlines(ch, parentIsStrong: true))
+        case let .strikethrough(ch):
+            return .styled(.strikethrough, inlines(ch))
+        case let .link(destination, _, ch):
+            return .link(url: ReadingMarkdown.webURL(destination, relativeTo: baseURL), inlines(ch))
+        case let .image(destination, _, ch, _):
+            return .image(image(destination: destination, children: ch))
+        case let .footnoteReference(label, number, occurrence):
+            return .footnoteReference(ReadingFootnoteReference(
+                label: label, number: number, occurrence: occurrence
+            ))
+        case .htmlInline:
+            return nil
         }
-        return ranges
-    }
-
-    private func inlineKind(_ node: ReadingNode, parsedStart: Int, leaf: Leaf) -> ReadingInline.Kind? {
-        let literal = { cmark_node_get_literal(node).map { String(cString: $0) } ?? "" }
-        switch cmark_node_get_type(node) {
-        case CMARK_NODE_TEXT: return .text(literal())
-        case CMARK_NODE_SOFTBREAK: return .softBreak
-        case CMARK_NODE_LINEBREAK: return .lineBreak
-        case CMARK_NODE_CODE: return mathTeX(at: parsedStart, isDisplay: false).map { .math($0) } ?? .code(literal())
-        case CMARK_NODE_EMPH: return .styled(.emphasis, inlines(of: node, leaf: leaf))
-        case CMARK_NODE_STRONG: return .styled(.strong, inlines(of: node, leaf: leaf))
-        case CMARK_NODE_LINK:
-            let destination = cmark_node_get_url(node).map { String(cString: $0) } ?? ""
-            return .link(url: ReadingMarkdown.webURL(destination, relativeTo: baseURL), inlines(of: node, leaf: leaf))
-        case CMARK_NODE_IMAGE: return .image(image(node, leaf: leaf))
-        case CMARK_NODE_FOOTNOTE_REFERENCE: return footnoteReference(node)
-        default:
-            return typeName(node) == "strikethrough" ? .styled(.strikethrough, inlines(of: node, leaf: leaf)) : nil
-        }
-    }
-
-    private func footnoteReference(_ node: ReadingNode) -> ReadingInline.Kind {
-        let literal = cmark_node_get_literal(node).map { String(cString: $0) } ?? ""
-        guard let definition = node.pointee.parent_footnote_def else { return .text(literal) }
-        return .footnoteReference(ReadingFootnoteReference(
-            label: cmark_node_get_literal(definition).map { String(cString: $0) } ?? "",
-            number: Int(literal) ?? 0, occurrence: Int(node.pointee.footnote.ref_ix)
-        ))
     }
 
     private func inlineHTML(_ tag: ReadingHTMLTag?, text: String, range: Range<Int>, run: inout ReadingInlineRun) {
@@ -208,9 +208,8 @@ extension ReadingNodeConverter {
         }
     }
 
-    private func image(_ node: ReadingNode, leaf: Leaf) -> ReadingImage {
-        let destination = cmark_node_get_url(node).map { String(cString: $0) } ?? ""
-        let alt = ReadingInline.plainText(inlines(of: node, leaf: leaf))
+    private func image(destination: String, children: [GFMInline]) -> ReadingImage {
+        let alt = ReadingInline.plainText(inlines(children))
         let location = locateImage(destination)
         let status: ReadingImage.Status = if let location {
             location.isAvailable ? .available : .missing
