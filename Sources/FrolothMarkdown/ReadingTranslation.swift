@@ -209,15 +209,17 @@ extension ReadingTranslationUnit {
         }
     }
 
-    /// The inlines that show `translation`, or `nil` when it does not hold every fixed piece unchanged and once.
+    /// The translated inlines, if they contain prose and keep each fixed piece unchanged and once.
     func inlines(for translation: ReadingTranslatedUnit) -> [ReadingInline]? {
         var seen: Set<Int> = []
         var result: [ReadingInline] = []
         var fallback = pieces.first?.source.range ?? 0..<0
+        var hasProse = false
         for segment in translation.segments where !segment.text.isEmpty {
             guard let index = segment.piece, pieces.indices.contains(index) else {
                 let range = fallback.upperBound..<fallback.upperBound
                 result.append(ReadingInline(kind: .text(segment.text), range: range))
+                hasProse = hasProse || segment.text.contains { !$0.isWhitespace }
                 continue
             }
             let piece = pieces[index]
@@ -233,6 +235,7 @@ extension ReadingTranslationUnit {
                 let after = String(segment.text[literal.upperBound...])
                 guard before.range(of: piece.text, options: .caseInsensitive) == nil,
                       after.range(of: piece.text, options: .caseInsensitive) == nil else { return nil }
+                hasProse = hasProse || before.contains { !$0.isWhitespace } || after.contains { !$0.isWhitespace }
                 var fixed = piece.source
                 for wrapper in piece.wrappers.reversed() { fixed = wrapper.wrap(fixed) }
                 let edge = piece.source.range
@@ -247,9 +250,10 @@ extension ReadingTranslationUnit {
             } else {
                 inline = ReadingInline(kind: .text(segment.text), range: piece.source.range)
             }
+            hasProse = hasProse || segment.text.contains { !$0.isWhitespace }
             for wrapper in piece.wrappers.reversed() { inline = wrapper.wrap(inline) }
             result.append(inline)
         }
-        return seen.count == fixedPieces.count && !result.isEmpty ? result : nil
+        return seen.count == fixedPieces.count && hasProse ? result : nil
     }
 }

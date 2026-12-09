@@ -119,6 +119,36 @@ struct ReadingTranslationMarkdownTests {
         #expect(result.hasPrefix("<table><tr><td>"))
     }
 
+    @Test func translatedMarkdown_preservesMalformedTableAndPreformattedContent() throws {
+        let markdown = """
+        <table><tr>Outside before.<td><pre>  fixed
+          text</pre></td>Outside between.<td>Second cell.</td>Outside after.</tr></table>
+        """
+        let model = Self.model(markdown)
+        let outside = try #require(model.translationUnits.first {
+            $0.plainText.contains("Outside before.") && $0.plainText.contains("Outside after.")
+        })
+        let cell = try #require(model.translationUnits.first { $0.plainText == "Second cell." })
+        let result = model.translatedMarkdown([
+            outside.id: ReadingTranslatedUnit(segments: [Segment(piece: 0, text: "셀 바깥 문장.")]),
+            cell.id: ReadingTranslatedUnit(segments: [Segment(piece: 0, text: "두 번째 셀.")])
+        ])
+        #expect(result == markdown.replacingOccurrences(of: "Second cell.", with: "두 번째 셀."))
+    }
+
+    @Test(arguments: ["Readable prose.", "Readable prose with `code`."])
+    func translatedMarkdown_rejectsWhitespaceOnlyProse(_ markdown: String) throws {
+        let model = Self.model(markdown)
+        let unit = try #require(model.translationUnits.first)
+        let segments = [Segment(piece: nil, text: " \t\n\u{00A0}")] + unit.fixedPieces.map {
+            Segment(piece: $0, text: unit.pieces[$0].text)
+        }
+        let translation = ReadingTranslatedUnit(segments: segments)
+        #expect(!unit.accepts(translation))
+        #expect(model.translated([unit.id: translation]) == model)
+        #expect(model.translatedMarkdown([unit.id: translation]) == markdown)
+    }
+
     @Test func translatedMarkdown_untranslatedUnitsStay() {
         let markdown = "One.\n\nTwo."
         let model = Self.model(markdown)

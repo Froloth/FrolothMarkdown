@@ -20,7 +20,7 @@ Add `FrolothMarkdown` to your `Package.swift` and link only the products you nee
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Froloth/FrolothMarkdown.git", from: "0.3.0")
+    .package(url: "https://github.com/Froloth/FrolothMarkdown.git", from: "0.3.1")
 ],
 targets: [
     .target(

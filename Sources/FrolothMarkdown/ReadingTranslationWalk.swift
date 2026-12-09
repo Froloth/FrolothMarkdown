@@ -48,18 +48,27 @@ struct ReadingTranslationWalk {
     }
 
     private mutating func blocks(_ blocks: [ReadingBlock]) -> [ReadingBlock] {
+        // Raw HTML can join out-of-cell text into a single run whose source spans other blocks.
+        let markupRanges: [Range<Int>] = translations == nil ? [] : blocks.compactMap { block in
+            switch block.kind {
+            case .table(let table) where table.source == .html: block.range
+            case .preformatted: block.range
+            default: nil
+            }
+        }
         var result: [ReadingBlock] = []
         for block in blocks {
-            result.append(ReadingBlock(kind: kind(block.kind), range: block.range, imageCaption: block.imageCaption))
+            let translatedKind = kind(block.kind, preserving: markupRanges)
+            result.append(ReadingBlock(kind: translatedKind, range: block.range, imageCaption: block.imageCaption))
         }
         return result
     }
 
-    private mutating func kind(_ kind: ReadingBlock.Kind) -> ReadingBlock.Kind {
+    private mutating func kind(_ kind: ReadingBlock.Kind, preserving markupRanges: [Range<Int>]) -> ReadingBlock.Kind {
         switch kind {
         case let .heading(level, children): .heading(level: level, inlines(children))
         case let .paragraph(children): .paragraph(inlines(children))
-        case let .plain(children): .plain(inlines(children))
+        case let .plain(children): .plain(inlines(children, preserving: markupRanges))
         case let .list(list): .list(self.list(list))
         case let .quote(children): .quote(blocks(children))
         case let .table(table): .table(self.table(table))
@@ -95,29 +104,32 @@ struct ReadingTranslationWalk {
     }
 
     /// Splits the inlines at images and hard line breaks and handles each run between them as one unit.
-    private mutating func inlines(_ inlines: [ReadingInline]) -> [ReadingInline] {
+    private mutating func inlines(_ inlines: [ReadingInline], preserving markupRanges: [Range<Int>] = [])
+        -> [ReadingInline] {
         var result: [ReadingInline] = []
         var run: [ReadingInline] = []
         for inline in inlines {
             if ReadingTranslationUnit.isSeparator(inline) {
-                result += unit(run)
+                result += unit(run, preserving: markupRanges)
                 run = []
                 result.append(separator(inline))
             } else {
                 run.append(inline)
             }
         }
-        return result + unit(run)
+        return result + unit(run, preserving: markupRanges)
     }
 
-    private mutating func unit(_ inlines: [ReadingInline]) -> [ReadingInline] {
+    private mutating func unit(_ inlines: [ReadingInline], preserving markupRanges: [Range<Int>]) -> [ReadingInline] {
         let unit = ReadingTranslationUnit(id: units.count, pieces: ReadingTranslationUnit.pieces(of: inlines))
         guard unit.hasText else { return inlines }
         units.append(unit)
         guard let translation = translations?[unit.id], let translated = unit.inlines(for: translation),
               let first = inlines.first, let last = inlines.last else { return inlines }
-        replacements.append(ReadingTranslationReplacement(
-            range: first.range.lowerBound..<last.range.upperBound, inlines: translated, html: inHTMLTable))
+        let range = first.range.lowerBound..<last.range.upperBound
+        if !markupRanges.contains(where: { $0.overlaps(range) }) {
+            replacements.append(ReadingTranslationReplacement(range: range, inlines: translated, html: inHTMLTable))
+        }
         return translated
     }
 

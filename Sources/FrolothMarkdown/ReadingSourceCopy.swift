@@ -68,6 +68,11 @@ public extension ReadingBlocks {
         return found
     }
 
+    /// The original sources in the order that their blocks appear in the web reader.
+    public var copyControlSources: [String?] {
+        webCopyBlocks.map { $0?.source }
+    }
+
     /// The literal text of raw HTML `<pre>` content.
     private static func literalText(of inlines: [ReadingInline]) -> String {
         var text = ""
